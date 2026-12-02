@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Transjakarta network + live buses</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div id="side">
+  <div class="block">
+    <h1>Transjakarta network</h1>
+    <div class="muted" id="summary">Loading…</div>
+    <div id="livestat" class="off">○ Live feed: connecting…</div>
+  </div>
+  <div class="block">
+    <div class="muted" style="margin-bottom:5px; display:flex; justify-content:space-between; align-items:center">
+      <span>Service type</span>
+      <span><button id="selall" class="linkbtn" type="button">All</button> · <button id="deselall" class="linkbtn" type="button">None</button></span>
+    </div>
+    <div id="types" class="chips"></div>
+  </div>
+  <div class="block">
+    <input type="search" id="q" placeholder="Search route number or name (e.g. 5, Kalideres, JAK.18)">
+    <div class="opts">
+      <label class="t"><input type="checkbox" id="showlive" checked> live buses</label>
+      <label class="t"><input type="checkbox" id="allstops"> all stops</label>
+    </div>
+    <div id="hint" class="muted">Click a route in the list, on the map, or a bus to focus it. Click it again or press Esc to go back.</div>
+  </div>
+  <div id="routes"></div>
+  <div id="detail" hidden></div>
+  <button id="hide1" class="edgehandle" type="button" title="Hide the route list">&lsaquo;</button>
+</div>
+<div id="side2">
+  <div id="imgbox" class="imgbox" title="Scroll to zoom, drag to move">
+    <div id="imgstatus" class="imgstatus muted"></div>
+    <img id="routeimg" alt="" hidden draggable="false">
+  </div>
+  <div id="imgbar" class="imgbar" hidden>
+    <span id="imgtabs" class="imgtabs" hidden></span>
+    <button id="imgfitpage" type="button" title="Show the whole image, no scrolling">Fit page</button>
+    <button id="imgzoomout" type="button" title="Zoom out">&minus;</button>
+    <span id="imgpct" class="muted"></span>
+    <button id="imgzoomin" type="button" title="Zoom in">+</button>
+  </div>
+  <button id="hide2" class="edgehandle" type="button" title="Hide the route map">&lsaquo;</button>
+</div>
+<div id="mapwrap">
+  <div id="map"></div>
+  <button id="show1" class="edgetab" type="button" hidden title="Show the route list">&rsaquo; Routes</button>
+  <button id="show2" class="edgetab" type="button" hidden title="Show the route map">&rsaquo; Route map</button>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
