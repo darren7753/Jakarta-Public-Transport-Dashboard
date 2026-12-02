@@ -1,0 +1,100 @@
+/* Styles for the Transjakarta live map (index.html). */
+* { box-sizing: border-box; }
+html, body { overflow: hidden; }   /* the app fills the window exactly; only the panels inside scroll, never the page */
+body { margin: 0; font: 14px/1.4 system-ui, sans-serif; display: flex; height: 100vh; width: 100%; color: #1c1c1e; }
+#side { width: 360px; display: flex; flex-direction: column; border-right: 1px solid #ddd; background: #fafafa; }
+#mapwrap { flex: 1; position: relative; min-width: 0; }
+#map { position: absolute; inset: 0; }
+.block { padding: 10px 12px; border-bottom: 1px solid #e5e5e5; }
+h1 { font-size: 15px; margin: 0 0 2px; }
+.muted { color: #6b6b70; font-size: 12px; }
+input[type=search] { width: 100%; padding: 6px 8px; border: 1px solid #ccc; border-radius: 6px; }
+label.t { display: flex; align-items: center; gap: 6px; padding: 2px 0; cursor: pointer; }
+#routes { flex: 1; min-height: 160px; overflow: auto; }
+.r { display: flex; gap: 8px; align-items: center; padding: 5px 12px; cursor: pointer; border-bottom: 1px solid #eee; }
+.r:hover { background: #f0f0f3; }
+.r.sel { background: #e6eefc; }
+.badge { min-width: 46px; text-align: center; padding: 2px 6px; border-radius: 5px; font-weight: 600; font-size: 12px; }
+.rn { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#detail { flex: none; max-height: 45%; overflow: auto; border-top: 2px solid #c9ccd3; background: #fff; padding: 0; }
+button { padding: 4px 8px; border: 1px solid #ccc; background: #fff; border-radius: 6px; cursor: pointer; }
+.gh { position: sticky; top: 0; z-index: 1; display: flex; gap: 6px; align-items: center; padding: 6px 12px;
+      background: #eceef2; border-bottom: 1px solid #dcdfe5; cursor: pointer; user-select: none; }
+.gh .gl { margin-left: auto; font-size: 12px; font-weight: 600; white-space: nowrap; }
+.gl.all { color: #1a7f37; } .gl.some { color: #b26a00; } .gl.none { color: #8a8a8f; font-weight: 400; }
+.lv { min-width: 34px; text-align: right; font-size: 12px; font-weight: 600; color: #1a7f37; white-space: nowrap; }
+.lv.off { color: #b4b4b9; font-weight: 400; }
+.lvdot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #1a7f37; margin-right: 3px; }
+.lv.off .lvdot { background: transparent; border: 1.5px solid #c4c4c9; }
+#livestat { margin-top: 3px; font-size: 12px; }
+#livestat.ok { color: #1a7f37; } #livestat.warn { color: #b26a00; } #livestat.off { color: #8a8a8f; }
+.chips { display: flex; flex-wrap: wrap; gap: 5px; }
+.chip { display: flex; align-items: center; gap: 5px; padding: 3px 9px; border: 1px solid #c9ccd3; border-radius: 999px;
+        background: #fff; cursor: pointer; font-size: 12px; user-select: none; }
+.chip input { display: none; }
+.chip.off { opacity: .45; background: #f1f1f3; }
+.chip.off .dot { background: #bbb !important; }
+.linkbtn { border: none; background: none; color: #2457c5; padding: 0 2px; cursor: pointer; font-size: 12px; }
+.opts { margin-top: 6px; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; font-size: 12px; }
+#hint { margin-top: 4px; }
+.dhead { position: sticky; top: 0; z-index: 2; display: flex; gap: 8px; align-items: center; padding: 8px 12px;
+         background: #e6eefc; border-bottom: 1px solid #cfd9f0; }
+.dtitle { flex: 1; min-width: 0; }
+.dtitle b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#dclose { padding: 2px 8px; font-size: 14px; line-height: 1.2; }
+.dbody { padding: 4px 12px 10px; }
+.dcap { margin: 6px 0 2px; }
+.trip { padding: 7px 0; border-bottom: 1px solid #eee; }
+.trip:last-child { border-bottom: none; }
+.tr-head { font-weight: 600; }
+.tr-line { font-size: 12px; color: #3a3a3f; margin-top: 2px; }
+/* routes and buses are drawn on our own canvases; they never take mouse events (we hit-test by hand) */
+.leaflet-routes-pane, .leaflet-live-pane, .leaflet-routes-pane canvas, .leaflet-live-pane canvas { pointer-events: none !important; }
+.crumbs { font-size: 12px; color: #6b6b70; margin: 4px 0 6px; }
+.crumbs a { color: #2457c5; cursor: pointer; }
+.crumbs b { color: #1c1c1e; }
+#livelist { max-height: 190px; overflow: auto; border: 1px solid #eee; border-radius: 6px; margin-top: 4px; }
+.bus-row { display: grid; grid-template-columns: auto 1fr; gap: 0 8px; padding: 6px 8px; border-bottom: 1px solid #eee; cursor: pointer; }
+.bus-row:last-child { border-bottom: none; }
+.bus-row:hover { background: #f0f0f3; }
+.bus-row .bus-to { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
+.bus-row .muted { grid-column: 1 / -1; }
+.kv { display: flex; justify-content: space-between; gap: 10px; padding: 2px 0; font-size: 12px; border-bottom: 1px dotted #eee; }
+.kv span:last-child { text-align: right; }
+.bus-status { font-size: 12px; font-weight: 600; margin: 4px 0 6px; }
+#dfollow { padding: 2px 8px; font-size: 12px; }
+/* An author rule like "display: flex" would otherwise beat the HTML hidden attribute */
+[hidden] { display: none !important; }
+
+/* Sidebars sit above the map so their edge handles can overlap it a little */
+#side, #side2 { position: relative; z-index: 1100; }
+
+/* second sidebar: just the route's map image. Shown only while a route is focused and it has not been hidden. */
+#side2 { width: 300px; flex: none; display: none; flex-direction: column; border-right: 1px solid #ddd; background: #fff; }
+body.has-route:not(.hide2) #side2 { display: flex; }
+body.hide1 #side { display: none; }
+
+/* hide handle on each sidebar's right edge, and the tabs that bring a hidden sidebar back (left edge of the map) */
+.edgehandle { position: absolute; right: -18px; top: 50%; transform: translateY(-50%); width: 18px; height: 56px; padding: 0;
+              border: 1px solid #c9ccd3; border-left: none; border-radius: 0 8px 8px 0; background: #fff; color: #555;
+              font-size: 18px; line-height: 1; cursor: pointer; box-shadow: 2px 0 4px rgba(0, 0, 0, .12); z-index: 5; }
+.edgehandle:hover, .edgetab:hover { background: #eef2fb; }
+.edgetab { position: absolute; left: 0; top: calc(50% + 40px); z-index: 1000; padding: 8px 10px 8px 6px; border: 1px solid #c9ccd3;
+           border-left: none; border-radius: 0 8px 8px 0; background: #fff; font-size: 12px; cursor: pointer; box-shadow: 2px 0 4px rgba(0, 0, 0, .12); }
+#show2 { top: calc(50% + 84px); }
+
+/* the image viewer */
+.imgbox { flex: 1; min-height: 0; overflow: hidden; display: flex; scrollbar-width: thin; }
+.imgbox img { margin: auto; flex: none; display: block; max-width: none; user-select: none; -webkit-user-drag: none; }
+.imgbox.zoomed { overflow: auto; cursor: grab; }
+.imgbox.panning { cursor: grabbing; }
+.imgstatus { margin: auto; padding: 28px 16px; text-align: center; }
+.imgbar { position: absolute; left: 0; right: 0; margin: 0 auto; width: max-content; bottom: 12px; display: flex; gap: 6px; align-items: center;
+          padding: 6px 8px; background: rgba(255, 255, 255, .95); border: 1px solid #d5d8de; border-radius: 10px;
+          box-shadow: 0 2px 8px rgba(0, 0, 0, .18); z-index: 4; max-width: calc(100% - 16px); flex-wrap: wrap; justify-content: center; }
+.imgbar button { padding: 3px 8px; font-size: 12px; }
+.imgbar button.on { background: #e6eefc; border-color: #9db6ec; font-weight: 600; }
+.imgtabs { display: flex; gap: 4px; padding-right: 8px; margin-right: 2px; border-right: 1px solid #ddd; }
+#imgpct { min-width: 40px; text-align: center; }
+.gray-tiles { filter: grayscale(1) contrast(0.9) brightness(1.08); }
+.dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
