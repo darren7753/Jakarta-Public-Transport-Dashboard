@@ -2,59 +2,66 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Transjakarta network + live buses</title>
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<title>Transjakarta Live</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23007aff'/%3E%3Cpath d='M9 8.5h14a2 2 0 0 1 2 2V22H7V10.500a2 2 0 0 1 2-2z' fill='%23fff'/%3E%3Cpath d='M9.500 11h13v5h-13z' fill='%23007aff'/%3E%3Ccircle cx='11' cy='22.500' r='2' fill='%23fff'/%3E%3Ccircle cx='21' cy='22.500' r='2' fill='%23fff'/%3E%3C/svg%3E">
+<script>try { if (localStorage.getItem("tj.theme") === "dark") document.documentElement.dataset.theme = "dark"; } catch (e) {}</script>
+<link rel="preconnect" href="https://tiles.openfreemap.org" crossorigin>
+<link rel="stylesheet" href="vendor/maplibre-gl.css">
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-<div id="side">
-  <div class="block">
-    <h1>Transjakarta network</h1>
-    <div class="muted" id="summary">Loading…</div>
-    <div id="livestat" class="off">○ Live feed: connecting…</div>
-  </div>
-  <div class="block">
-    <div class="muted" style="margin-bottom:5px; display:flex; justify-content:space-between; align-items:center">
-      <span>Service type</span>
-      <span><button id="selall" class="linkbtn" type="button">All</button> · <button id="deselall" class="linkbtn" type="button">None</button></span>
-    </div>
-    <div id="types" class="chips"></div>
-  </div>
-  <div class="block">
-    <input type="search" id="q" placeholder="Search route number or name (e.g. 5, Kalideres, JAK.18)">
-    <div class="opts">
-      <label class="t"><input type="checkbox" id="showlive" checked> live buses</label>
-      <label class="t"><input type="checkbox" id="allstops"> all stops</label>
-    </div>
-    <div id="hint" class="muted">Click a route in the list, on the map, or a bus to focus it. Click it again or press Esc to go back.</div>
-  </div>
-  <div id="routes"></div>
-  <div id="detail" hidden></div>
-  <button id="hide1" class="edgehandle" type="button" title="Hide the route list">&lsaquo;</button>
-</div>
-<div id="side2">
-  <div id="imgbox" class="imgbox" title="Scroll to zoom, drag to move">
-    <div id="imgstatus" class="imgstatus muted"></div>
-    <img id="routeimg" alt="" hidden draggable="false">
-  </div>
-  <div id="imgbar" class="imgbar" hidden>
-    <span id="imgtabs" class="imgtabs" hidden></span>
-    <button id="imgfitpage" type="button" title="Show the whole image, no scrolling">Fit page</button>
-    <button id="imgzoomout" type="button" title="Zoom out">&minus;</button>
-    <span id="imgpct" class="muted"></span>
-    <button id="imgzoomin" type="button" title="Zoom in">+</button>
-  </div>
-  <button id="hide2" class="edgehandle" type="button" title="Hide the route map">&lsaquo;</button>
-</div>
-<div id="mapwrap">
+<div id="stage">
   <div id="map"></div>
-  <button id="show1" class="edgetab" type="button" hidden title="Show the route list">&rsaquo; Routes</button>
-  <button id="show2" class="edgetab" type="button" hidden title="Show the route map">&rsaquo; Route map</button>
+  <div id="halo"><i></i></div>
+  <canvas id="buses"></canvas>
+  <div id="tip" role="status"></div>
 </div>
 
-<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-<script src="buses.js"></script>
-<script src="app.js"></script>
+<aside id="side" class="panel" aria-label="Routes and buses"></aside>
+<button id="show1" class="pill-open" type="button" title="Show the panel"></button>
+
+<section id="side2" class="panel" aria-label="Route map">
+  <div id="s2bar"><div class="seg" id="mapmode"><button type="button" data-v="live">Live</button><button type="button" data-v="original">Original</button></div>
+    <button id="hide2" class="round" type="button" aria-label="Hide the route map" title="Hide the route map"></button></div>
+  <ul id="legend" aria-label="What the symbols mean"></ul>
+  <div id="line"></div>
+  <div id="imgbox"><img id="routeimg" alt="" draggable="false"></div>
+  <div id="imgbar">
+    <span id="imgtabs" class="seg" hidden></span>
+    <button id="imgfitpage" type="button">Fit page</button>
+    <button id="imgzoomout" type="button" aria-label="Zoom out" title="Zoom out"></button>
+    <span id="imgpct"></span>
+    <button id="imgzoomin" type="button" aria-label="Zoom in" title="Zoom in"></button>
+  </div>
+</section>
+
+<div id="followbar" class="panel" role="group" aria-label="While following the bus"><div class="seg"><button type="button" data-v="turn" title="The map turns so the bus always heads up">Turn with bus</button><button type="button" data-v="fixed" title="The map does not turn; the bus stays in the centre">Fixed map</button></div></div>
+
+<div id="controls">
+  <div class="ctl"><button id="c-route" type="button" hidden aria-label="Show the whole route" title="Show the whole route"></button><button id="c-home" type="button" aria-label="Show the whole network" title="Show the whole network"></button></div>
+  <div class="ctl"><button id="c-3d" type="button">3D</button><button id="c-north" type="button" hidden aria-label="Compass: click to face north" title="Drag to turn the map, click to face north"></button></div>
+  <div class="ctl"><button id="c-in" type="button" aria-label="Zoom in" title="Zoom in"></button><button id="c-out" type="button" aria-label="Zoom out" title="Zoom out"></button></div>
+  <div class="ctl"><button id="c-opts" type="button" aria-label="Map options" title="Map options" aria-expanded="false" aria-controls="opts"></button></div>
+</div>
+<div id="opts" class="panel" role="group" aria-label="Map options">
+  <div class="seg" id="theme"><button type="button" data-v="light">Light</button><button type="button" data-v="dark">Dark</button></div>
+  <label class="sw"><span>Live buses</span><input type="checkbox" id="showlive" checked><i></i></label>
+  <label class="sw"><span>All stops</span><input type="checkbox" id="allstops"><i></i></label>
+</div>
+
+<script>
+// If something stops the app from starting, say so instead of leaving an empty panel
+addEventListener("error", e => {
+  const side = document.getElementById("side");
+  if (side.childElementCount) return;
+  const p = document.createElement("div"); p.className = "head"; p.style.paddingTop = "24px";
+  p.innerHTML = '<h1><b>Transjakarta.</b> The page could not start.</h1><div class="warn"></div>';
+  p.lastChild.textContent = e.message || "A file did not load: " + (e.target.src || e.target.href || "unknown");
+  side.append(p);
+}, true);
+</script>
+<script src="vendor/maplibre-gl.js"></script>
+<script type="module" src="app.js"></script>
 </body>
 </html>

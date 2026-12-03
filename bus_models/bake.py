@@ -1,4 +1,8 @@
-"""Renders the 3D bus models (models.js) into the sprite sheets the map uses: web/buses/<model>.webp + web/buses/buses.json.
+"""Turns the 3D bus models (models.js) into what the map uses, all in web/buses/:
+    <model>.webp        the bus photographed from 48 directions (flat map, and the 3D view when zoomed out)
+    <model>-skin.webp   its livery, and
+    models.bin          its shape (the 3D view up close)
+    buses.json          sizes, and where each model starts in models.bin
 
 Only needed after changing models.js. Uses your installed Google Chrome, and loads three.js from unpkg:
     uv run --no-project --with playwright bus_models/bake.py            (add --show preview.png for a big picture of every model)
@@ -40,12 +44,17 @@ with sync_playwright() as p:
         page.goto(url)
         page.wait_for_function("window.ready", timeout=60000)
         OUT.mkdir(parents=True, exist_ok=True)
-        meta = {}
+        meta, shapes = {}, b""
         for mid in page.evaluate("window.modelIds"):
             r = page.evaluate("id => window.bake(id)", mid)
             raw = base64.b64decode(r["url"].split(",", 1)[1])
             (OUT / f"{mid}.webp").write_bytes(raw)
-            meta[mid] = r["meta"]
-            print(f"{mid:15} {len(raw) // 1024:5} KB")
-        (OUT / "buses.json").write_text(json.dumps(meta, indent=1) + "\n")
+            m = page.evaluate("id => window.mesh(id)", mid)
+            skin = base64.b64decode(m["skin"].split(",", 1)[1])
+            (OUT / f"{mid}-skin.webp").write_bytes(skin)
+            meta[mid] = r["meta"] | {"first": len(shapes) // 16, "count": m["count"]}
+            shapes += base64.b64decode(m["mesh"])
+            print(f"{mid:15} pictures {len(raw) // 1024:4} KB   livery {len(skin) // 1024:3} KB   {m['count'] // 3:5} triangles")
+        (OUT / "models.bin").write_bytes(shapes)
+        (OUT / "buses.json").write_text(json.dumps({"sheet": page.evaluate("window.sheet"), "models": meta}, indent=1) + "\n")
     browser.close()
