@@ -1,7 +1,7 @@
 // Transjakarta Live: what is selected, and the panels around the map. Uses map.js, buses.js and viewer.js.
 import { map, dark, tilted, inset, pose, turn, setChase, endChase, settle, setTilt, calm, ease, hex2rgb, mapColour, setTheme, buildLines, boundsOf, join, showLines, peek, cameraFor, fit, setInset } from "./map.js";
 import { LIVE_AGE, fleet, busLayer, headingAt, posAt, ageOf, isLive, lngLatOf, ingest, styleBuses, uploadBuses, redrawBuses, setServerTime, busAt, viewNow, screenOf } from "./buses.js";
-import { VEHICLE, vehicleOf } from "./vehicles.js";
+import { MODELS, VEHICLE, vehicleOf } from "./vehicles.js";
 import { ORIGIN, initRoads } from "./road.js";
 import { viewer } from "./viewer.js";
 import { stopKind } from "./icons.js";
@@ -386,23 +386,35 @@ function lineAt(p, r = 5) {
   return hit && hit.properties;
 }
 function stopAt(p) { const r = 6, f = map.getSource("stops") && map.queryRenderedFeatures([[p.x - r, p.y - r], [p.x + r, p.y + r]], { layers: ["stops", "stop-icons", "stop-ends"] })[0]; return f && f.properties; }
-const busTip = e => { const b = e.b, r = routeById.get(b.route); return `<b>${esc(b.id)}</b> · ${esc(r ? r.short : b.route || "?")}<small>To ${esc(b.head || "–")}</small>${b.next ? `<small>Next: ${esc(b.next)}${b.eta != null ? `, ${b.eta} min` : ""}</small>` : ""}`; };
+// Text colour on a route's own colour: the official one, unless it is too faint for small text (white on the light greens is).
+const lum = hex => { const [r, g, b] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255).map(c => c <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4); return .2126 * r + .7152 * g + .0722 * b; };
+const contrast = (a, b) => { const [x, y] = [lum(a), lum(b)]; return (Math.max(x, y) + .05) / (Math.min(x, y) + .05); };
+const inkOn = r => contrast(r.color, r.text) >= 4 ? r.text : ["#ffffff", "#1d1d1f"].sort((a, b) => contrast(r.color, b) - contrast(r.color, a))[0];
+// The vehicle most of a route's live buses are; with none live, the usual one of its service.
+function usualModel(r) {
+  const k = new Map(); let best = null;
+  fleet.forEach(e => { if (e.b.route === r.id && isLive(e.b)) k.set(e.kind, (k.get(e.kind) || 0) + 1); });
+  k.forEach((c, kind) => { if (best == null || c > k.get(best)) best = kind; });
+  return best == null ? vehicleOf("", r.type) : MODELS[best];
+}
+const tipBox = (model, txt) => `<i class="veh" style="background-image:url(buses/${model}.webp)"></i><span>${txt}</span>`;
+const busTip = e => { const b = e.b, r = routeById.get(b.route); return tipBox(MODELS[e.kind], `<b>${esc(b.id)}</b> · ${esc(r ? r.short : b.route || "?")}<small>To ${esc(b.head || "–")}</small>${b.next ? `<small>Next: ${esc(b.next)}${b.eta != null ? `, ${b.eta} min` : ""}</small>` : ""}<small>${VEHICLE[MODELS[e.kind]]}</small>`); };
 function hover() {
   hoverRaf = 0;
-  let key = "", html = "", rid = null, hb = null;
+  let key = "", html = "", rid = null, hb = null, of = null;   // of: the route whose colour the tooltip takes
   if (pt && !map.isMoving()) {
     const id = busAt(pt);
-    if (id) { hb = id; key = "b" + id; html = busTip(fleet.get(id)); }
+    if (id) { hb = id; key = "b" + id; html = busTip(fleet.get(id)); of = routeById.get(fleet.get(id).b.route); }
     else {
       const s = stopAt(pt), l = !s && lineAt(pt);
-      if (s) { key = "s" + s.id; html = `<b>${esc(s.name)}</b><small>${{ terminal: "Terminus", station: "BRT station", stop: "Bus stop" }[s.kind]}</small>`; }
-      else if (l) { const r = routeById.get(l.rid); rid = l.rid; key = "l" + l.rid + l.head; html = `<b>${esc(r.short)}</b> · ${esc(dash(r.long))}<small>To ${esc(l.head)}</small>`; }
+      if (s) { key = "s" + s.id; html = `<span><b>${esc(s.name)}</b><small>${{ terminal: "Terminus", station: "BRT station", stop: "Bus stop" }[s.kind]}</small></span>`; }
+      else if (l) { const r = routeById.get(l.rid); rid = l.rid; of = r; key = "l" + l.rid; html = tipBox(usualModel(r), `<b>${esc(r.short)}</b> · ${esc(dash(r.long))}<small>${esc(r.type)} · ${live ? plural(liveByRoute.get(r.id) || 0, "bus", "buses") + " live" : "no live data"}</small>`); }
     }
   }
   if (key) {
-    put(tip, html);
-    const w = tip.offsetWidth, h = tip.offsetHeight;
-    tip.style.transform = `translate3d(${Math.round(Math.min(innerWidth - w - 8, Math.max(8, pt.x - w / 2)))}px,${Math.round(pt.y - h - 16 < 8 ? pt.y + 20 : pt.y - h - 16)}px,0)`;
+    put(tip, html); tip.style.background = of ? of.color : ""; tip.style.color = of ? inkOn(of) : ""; tip.classList.toggle("tinted", !!of);
+    const w = tip.offsetWidth, h = tip.offsetHeight;      // kept clear of the panels and of the buttons on the right (68 px)
+    tip.style.transform = `translate3d(${Math.round(Math.max(inset.left + 8, Math.min(innerWidth - inset.right - 68 - w, pt.x - w / 2)))}px,${Math.round(pt.y - h - 16 < 8 ? pt.y + 20 : pt.y - h - 16)}px,0)`;
   }
   if (key === hoverKey) return;
   hoverKey = key;

@@ -38,10 +38,13 @@ svg { display: block; fill: none; stroke: currentColor; stroke-width: 1.8; strok
 #halo::before { content: ""; position: absolute; width: 38px; height: 38px; margin: -19px; border-radius: 50%; background: var(--accent); opacity: .2; }
 #halo.on i { animation: pulse 2.2s cubic-bezier(.2, .6, .3, 1) infinite; }
 @keyframes pulse { from { transform: scale(.3); opacity: .42; } to { transform: scale(1); opacity: 0; } }
-#tip { position: absolute; left: 0; top: 0; max-width: 260px; padding: 9px 13px; border-radius: 13px; background: var(--card); box-shadow: var(--shadow);
+#tip { position: absolute; left: 0; top: 0; display: flex; align-items: center; gap: 11px; width: max-content; max-width: min(340px, calc(100vw - 16px)); padding: 9px 13px; border-radius: 13px; background: var(--card); box-shadow: var(--shadow);
        font-size: 13px; pointer-events: none; opacity: 0; transition: opacity .14s; will-change: transform; }
 #tip.on { opacity: 1; }
 #tip b { font-weight: 600; } #tip small { display: block; font-size: 12px; color: var(--ink2); }
+#tip.tinted small { color: inherit; } :root[data-theme="dark"] #tip.tinted { box-shadow: var(--shadow), 0 0 0 1px rgba(255, 255, 255, .22); }
+/* one picture (column 2, row 1: a three-quarter view) out of a vehicle's sheet of 8 x 6, each shown 84 px wide and cropped to the tile */
+#tip .veh { flex: none; width: 84px; height: 58px; margin: -2px 0 -2px -6px; border-radius: 9px; background: #f2f2f5 no-repeat -169px -98px / 672px 504px; }
 .maplibregl-ctrl-bottom-left { left: calc(var(--in-l, 0px) + 6px); bottom: var(--in-b, 0px); transition: left .5s var(--spring); }
 .maplibregl-ctrl-attrib.maplibregl-compact { background-color: var(--glass); color: var(--ink2); }
 .maplibregl-ctrl-attrib-button { opacity: .45; }
