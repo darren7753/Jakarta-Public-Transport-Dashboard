@@ -1,74 +1,81 @@
 {
- "artic-blue": {
-  "size": 224,
-  "cols": 9,
-  "frames": 72,
-  "span": 20.6,
-  "len": 18,
-  "wid": 2.55
+ "sheet": {
+  "size": 192,
+  "cols": 8,
+  "frames": 48
  },
- "maxi-blue": {
-  "size": 224,
-  "cols": 9,
-  "frames": 72,
-  "span": 16.6,
-  "len": 14,
-  "wid": 2.55
- },
- "single-blue": {
-  "size": 160,
-  "cols": 9,
-  "frames": 72,
-  "span": 14.6,
-  "len": 12,
-  "wid": 2.55
- },
- "single-red": {
-  "size": 160,
-  "cols": 9,
-  "frames": 72,
-  "span": 14.6,
-  "len": 12,
-  "wid": 2.55
- },
- "single-orange": {
-  "size": 160,
-  "cols": 9,
-  "frames": 72,
-  "span": 14.6,
-  "len": 12,
-  "wid": 2.55
- },
- "medium-red": {
-  "size": 160,
-  "cols": 9,
-  "frames": 72,
-  "span": 10,
-  "len": 7.4,
-  "wid": 2.25
- },
- "royal-purple": {
-  "size": 160,
-  "cols": 9,
-  "frames": 72,
-  "span": 11.2,
-  "len": 8.6,
-  "wid": 2.3
- },
- "double-decker": {
-  "size": 224,
-  "cols": 9,
-  "frames": 72,
-  "span": 16.1,
-  "len": 13.5,
-  "wid": 2.55
- },
- "van": {
-  "size": 160,
-  "cols": 9,
-  "frames": 72,
-  "span": 6.9,
-  "len": 4.3,
-  "wid": 1.72
+ "models": {
+  "artic-blue": {
+   "span": 20.6,
+   "len": 18,
+   "wid": 2.55,
+   "high": 3.2,
+   "first": 0,
+   "count": 3546
+  },
+  "maxi-blue": {
+   "span": 16.6,
+   "len": 14,
+   "wid": 2.55,
+   "high": 3.2,
+   "first": 3546,
+   "count": 2586
+  },
+  "single-blue": {
+   "span": 14.6,
+   "len": 12,
+   "wid": 2.55,
+   "high": 3.2,
+   "first": 6132,
+   "count": 1986
+  },
+  "single-red": {
+   "span": 14.6,
+   "len": 12,
+   "wid": 2.55,
+   "high": 3.05,
+   "first": 8118,
+   "count": 1986
+  },
+  "single-orange": {
+   "span": 14.6,
+   "len": 12,
+   "wid": 2.55,
+   "high": 3.2,
+   "first": 10104,
+   "count": 2058
+  },
+  "medium-red": {
+   "span": 10,
+   "len": 7.4,
+   "wid": 2.25,
+   "high": 2.95,
+   "first": 12162,
+   "count": 1986
+  },
+  "royal-purple": {
+   "span": 11.2,
+   "len": 8.6,
+   "wid": 2.3,
+   "high": 3,
+   "first": 14148,
+   "count": 1986
+  },
+  "double-decker": {
+   "span": 16.1,
+   "len": 13.5,
+   "wid": 2.55,
+   "high": 4.15,
+   "first": 16134,
+   "count": 2442
+  },
+  "van": {
+   "span": 6.9,
+   "len": 4.3,
+   "wid": 1.72,
+   "high": 2.05,
+   "first": 18576,
+   "count": 2160
+  }
  }
 }

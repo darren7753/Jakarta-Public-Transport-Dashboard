@@ -1,12 +1,12 @@
 <!doctype html><meta charset="utf-8"><title>Bus model baker</title>
-<!-- Renders the models to sprite sheets. Run it through bake.py; open ?show for a big preview of every model. -->
+<!-- Renders the models to sprite sheets, and exports each as a light mesh + one livery picture. Run it through bake.py; open ?show for a big preview of every model. -->
 <style>body{margin:12px;font:13px sans-serif;background:#dfe2e4}canvas{max-width:100%}</style>
 <script type="importmap">{"imports":{"three":"https://unpkg.com/three@0.160.0/build/three.module.min.js"}}</script>
 <script type="module">
 import * as THREE from "three";
 import { MODELS, buildModel } from "./models.js";
 
-export const FRAMES = 72, COLS = 9, ELEV = 50 * Math.PI / 180;      // one picture every 5 degrees; camera looks north, 50 degrees above the ground
+export const FRAMES = 48, COLS = 8, SIZE = 192, ELEV = 50 * Math.PI / 180;      // one picture every 7.5 degrees; camera looks north, 50 degrees above the ground
 const SS = 4;                                                        // supersampling: render this much larger, then shrink
 const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
 renderer.setClearColor(0, 0);
@@ -39,7 +39,7 @@ const shrink = (src, size) => {                                       // halve r
   return c;
 };
 window.bake = async id => {
-  const st = stage(id), size = st.m.L > 13 ? 224 : 160;
+  const st = stage(id), size = SIZE;
   renderer.setPixelRatio(1); renderer.setSize(size * SS, size * SS, false);
   const out = document.createElement("canvas"); out.width = COLS * size; out.height = Math.ceil(FRAMES / COLS) * size;
   const g = out.getContext("2d");
@@ -47,7 +47,46 @@ window.bake = async id => {
     face(st, i * 360 / FRAMES); renderer.render(st.scene, st.cam);
     g.drawImage(shrink(renderer.domElement, size), (i % COLS) * size, Math.floor(i / COLS) * size);
   }
-  return { url: out.toDataURL("image/webp", .9), meta: { size, cols: COLS, frames: FRAMES, span: st.span, len: st.m.L, wid: st.m.W } };
+  return { url: out.toDataURL("image/webp", .9), meta: { span: st.span, len: st.m.L, wid: st.m.W, high: st.m.H } };
+};
+window.sheet = { size: SIZE, cols: COLS, frames: FRAMES };
+
+// The mesh for the 3D view. Every corner is 16 bytes: position (3 x int16, millimetres: forward, right, up; a 4th one is 1 for the shadow),
+// normal (3 x int8 + 1 spare), place in the livery picture (2 x uint16). The picture holds both sides, the roof, front, back and the plain colours.
+const SKIN = 512;
+window.mesh = id => {
+  const m = MODELS[id], bus = buildModel(id, true), pad = 3, c = document.createElement("canvas"); c.width = c.height = SKIN;
+  const g = c.getContext("2d"), px = Math.min((SKIN - 2 * pad) / m.L, (SKIN - 5 * pad) / (3 * m.H + m.W)); g.imageSmoothingQuality = "high";
+  g.fillStyle = "#1a1c1f"; g.fillRect(0, 0, SKIN, SKIN);
+  const y1 = pad + m.H * px + pad, y2 = y1 + m.H * px + pad, y3 = y2 + m.W * px + pad, x1 = pad + m.W * px + pad;
+  const spots = [[pad, pad, m.L, m.H], [pad, y1, m.L, m.H], [pad, y3, m.W, m.H], [x1, y3, m.W, m.H], [pad, y2, m.L, m.W]].map(([x, y, w, h]) => [x, y, w * px, h * px]);
+  const plain = new Map(), sx = x1 + m.W * px + pad;
+  const swatch = col => {
+    if (!plain.has(col)) { const i = plain.size, x = sx + (i % 2) * 20, y = y3 + (i >> 1) * 20; g.fillStyle = col; g.fillRect(x, y, 20, 20); plain.set(col, [(x + 10) / SKIN, (y + 10) / SKIN]); }
+    return plain.get(col);
+  };
+  const X = m.L / 2 + 1.6, Z = m.W / 2 + 1.6, out = [[-X, -Z], [X, -Z], [X, Z], [-X, -Z], [X, Z], [-X, Z]].map(([x, z]) => [x, z, 0, 0, 0, 1, 0, 0]);      // first its shadow: a flat patch on the road
+  const v = new THREE.Vector3(), n = new THREE.Vector3(), N = new THREE.Matrix3(); bus.updateMatrixWorld(true);
+  bus.traverse(o => {
+    if (!o.isMesh) return;
+    const geo = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry, many = Array.isArray(o.material), P = geo.attributes; N.getNormalMatrix(o.matrixWorld);
+    (many ? geo.groups : [{ start: 0, count: P.position.count, materialIndex: 0 }]).forEach(gr => {
+      const mat = many ? o.material[gr.materialIndex] : o.material, s = mat.map && spots[gr.materialIndex];
+      if (s) g.drawImage(mat.map.image, ...s);
+      for (let i = gr.start; i < gr.start + gr.count; i++) {
+        v.fromBufferAttribute(P.position, i).applyMatrix4(o.matrixWorld); n.fromBufferAttribute(P.normal, i).applyMatrix3(N).normalize();
+        out.push([v.x, v.z, v.y, n.x, n.z, n.y, ...(s ? [(s[0] + P.uv.getX(i) * s[2]) / SKIN, (s[1] + (1 - P.uv.getY(i)) * s[3]) / SKIN] : swatch("#" + mat.color.getHexString()))]);
+      }
+    });
+  });
+  const d = new DataView(new ArrayBuffer(out.length * 16));
+  out.forEach((q, i) => {
+    d.setInt16(i * 16 + 6, i < 6 ? 1 : 0, true);
+    for (let k = 0; k < 3; k++) { d.setInt16(i * 16 + k * 2, Math.round(q[k] * 1000), true); d.setInt8(i * 16 + 8 + k, Math.round(q[3 + k] * 127)); }
+    for (let k = 0; k < 2; k++) d.setUint16(i * 16 + 12 + k * 2, Math.round(Math.min(1, Math.max(0, q[6 + k])) * 65535), true);
+  });
+  let bin = ""; new Uint8Array(d.buffer).forEach(b => { bin += String.fromCharCode(b); });
+  return { skin: c.toDataURL("image/webp", .92), mesh: btoa(bin), count: out.length };
 };
 window.modelIds = Object.keys(MODELS);
 if (location.search.includes("show")) {

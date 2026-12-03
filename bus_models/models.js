@@ -1,5 +1,6 @@
 // The 3D bus models. Low-detail shapes with painted liveries that mimic the real Transjakarta fleet (not exact replicas;
-// the reference photos are in bus_refs/). bake.html renders each one from every direction into web/buses/*.webp.
+// the reference photos are in bus_refs/). bake.html turns each one into pictures from every direction (the flat map) and a
+// light mesh with its livery (the 3D view), in web/buses/.
 //
 // Axes: +X = front of the bus, +Y = up, +Z = the bus's right side. Units are metres. y = 0 is the road.
 import * as THREE from "three";
@@ -170,6 +171,7 @@ function paintVanRoof(g, m) {
 }
 
 // ---------- geometry ----------
+let lite = false;                                         // fewer triangles, for the mesh the 3D view draws hundreds of times
 // Splits a body into right / left / front / back / roof / underside by which way each triangle faces, and gives every
 // part flat (projected) texture coordinates, so the painted panels line up with the shape.
 function skin(geo, m, mats) {
@@ -208,22 +210,23 @@ function profile(pts) {                                   // closed outline with
   s.closePath(); return s;
 }
 function extrude(shape, W, bevel) {
-  const g = new THREE.ExtrudeGeometry(shape, { depth: W - 2 * bevel, bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel, bevelOffset: -bevel, bevelSegments: 5, curveSegments: 8 });
+  const g = new THREE.ExtrudeGeometry(shape, { depth: W - 2 * bevel, bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel, bevelOffset: -bevel, bevelSegments: lite ? 2 : 5, curveSegments: lite ? 3 : 8 });
   g.translate(0, 0, -(W - 2 * bevel) / 2); return g;
 }
 function box(w, h, d, col, x, y, z, rough = .6) {
-  const r = Math.min(w, h, d) * .3, g = extrude(profile([[-w / 2, -h / 2, r], [w / 2, -h / 2, r], [w / 2, h / 2, r], [-w / 2, h / 2, r]]), d, r * .8);
+  const r = Math.min(w, h, d) * .3, g = lite ? new THREE.BoxGeometry(w, h, d) : extrude(profile([[-w / 2, -h / 2, r], [w / 2, -h / 2, r], [w / 2, h / 2, r], [-w / 2, h / 2, r]]), d, r * .8);
   const b = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: col, roughness: rough })); b.position.set(x, y, z); b.castShadow = b.receiveShadow = true; return b;
 }
 function wheel(x, z, r, w) {
   const g = new THREE.Group(), side = Math.sign(z);
-  const t = new THREE.Mesh(new THREE.CylinderGeometry(r, r, w, 28), new THREE.MeshStandardMaterial({ color: "#17191c", roughness: .9 }));
-  const h = new THREE.Mesh(new THREE.CylinderGeometry(r * .56, r * .5, w + .03, 20), new THREE.MeshStandardMaterial({ color: "#b9c0c7", roughness: .35, metalness: .4 }));
+  const t = new THREE.Mesh(new THREE.CylinderGeometry(r, r, w, lite ? 14 : 28), new THREE.MeshStandardMaterial({ color: "#17191c", roughness: .9 }));
+  const h = new THREE.Mesh(new THREE.CylinderGeometry(r * .56, r * .5, w + .03, lite ? 8 : 20), new THREE.MeshStandardMaterial({ color: "#b9c0c7", roughness: .35, metalness: .4 }));
   [t, h].forEach(k => { k.rotation.x = Math.PI / 2; k.castShadow = true; g.add(k); });
   g.position.set(x, r, z - side * w * .42); return g;
 }
 
-export function buildModel(id) {
+export function buildModel(id, light = false) {
+  lite = light;
   const m = MODELS[id], { L, W, H } = m, g = new THREE.Group(), van = m.kind === "van";
   const P = van ? [paintVanSide, paintVanFront, paintVanBack, paintVanRoof] : [paintBusSide, paintBusFront, paintBusBack, paintBusRoof];
   const side = right => canvasTex(L, H, c => { if (right) { c.translate(L, 0); c.scale(-1, 1); } P[0](c, m, right); });
