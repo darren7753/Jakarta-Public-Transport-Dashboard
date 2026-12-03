@@ -1,0 +1,60 @@
+<!doctype html><meta charset="utf-8"><title>Bus model baker</title>
+<!-- Renders the models to sprite sheets. Run it through bake.py; open ?show for a big preview of every model. -->
+<style>body{margin:12px;font:13px sans-serif;background:#dfe2e4}canvas{max-width:100%}</style>
+<script type="importmap">{"imports":{"three":"https://unpkg.com/three@0.160.0/build/three.module.min.js"}}</script>
+<script type="module">
+import * as THREE from "three";
+import { MODELS, buildModel } from "./models.js";
+
+export const FRAMES = 72, COLS = 9, ELEV = 50 * Math.PI / 180;      // one picture every 5 degrees; camera looks north, 50 degrees above the ground
+const SS = 4;                                                        // supersampling: render this much larger, then shrink
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+renderer.setClearColor(0, 0);
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+function stage(id) {
+  const m = MODELS[id], scene = new THREE.Scene(), bus = buildModel(id), pivot = new THREE.Group();
+  pivot.add(bus); scene.add(pivot);
+  scene.add(new THREE.HemisphereLight("#ffffff", "#8f99a4", 1.75));
+  const sun = new THREE.DirectionalLight("#fff6e8", 2.0);             // from the upper left, the usual map convention
+  sun.position.set(-11, 22, 6); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.radius = 5; sun.shadow.normalBias = .03;
+  Object.assign(sun.shadow.camera, { left: -13, right: 13, top: 13, bottom: -13, near: 1, far: 50 });
+  scene.add(sun);
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(60, 60), new THREE.ShadowMaterial({ opacity: .38 }));
+  ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
+  const span = m.L + 2.6;                                             // metres covered by one (square) picture
+  const cam = new THREE.OrthographicCamera(-span / 2, span / 2, span / 2, -span / 2, .1, 100), mid = m.H / 2;
+  cam.position.set(0, mid + 40 * Math.sin(ELEV), 40 * Math.cos(ELEV)); cam.lookAt(0, mid, 0);
+  return { m, scene, pivot, cam, span };
+}
+// Face the bus so that it POINTS along compass bearing `deg` on the screen. The tilted camera squashes north-south
+// distances, so the model is turned by a slightly different angle to stay lined up with the streets.
+function face(st, deg) {
+  const a = deg * Math.PI / 180, h = Math.atan2(Math.sin(a), Math.cos(a) / Math.sin(ELEV));
+  st.pivot.rotation.y = Math.PI / 2 - h;
+}
+const shrink = (src, size) => {                                       // halve repeatedly: clean edges, no aliasing
+  let c = src, w = src.width;
+  while (w > size) { const n = document.createElement("canvas"); n.width = n.height = w = Math.max(size, w / 2); const x = n.getContext("2d"); x.imageSmoothingQuality = "high"; x.drawImage(c, 0, 0, w, w); c = n; }
+  return c;
+};
+window.bake = async id => {
+  const st = stage(id), size = st.m.L > 13 ? 224 : 160;
+  renderer.setPixelRatio(1); renderer.setSize(size * SS, size * SS, false);
+  const out = document.createElement("canvas"); out.width = COLS * size; out.height = Math.ceil(FRAMES / COLS) * size;
+  const g = out.getContext("2d");
+  for (let i = 0; i < FRAMES; i++) {
+    face(st, i * 360 / FRAMES); renderer.render(st.scene, st.cam);
+    g.drawImage(shrink(renderer.domElement, size), (i % COLS) * size, Math.floor(i / COLS) * size);
+  }
+  return { url: out.toDataURL("image/webp", .9), meta: { size, cols: COLS, frames: FRAMES, span: st.span, len: st.m.L, wid: st.m.W } };
+};
+window.modelIds = Object.keys(MODELS);
+if (location.search.includes("show")) {
+  const S = 420, ids = window.modelIds, c = document.createElement("canvas"), A = [215, 135, 60, 300];
+  c.width = S * A.length; c.height = S * ids.length; document.body.append(c); const g = c.getContext("2d"); g.fillStyle = "#e4e6e8"; g.fillRect(0, 0, c.width, c.height);
+  ids.forEach((id, r) => { const st = stage(id); renderer.setPixelRatio(1); renderer.setSize(S * 2, S * 2, false);
+    A.forEach((d, k) => { face(st, d); renderer.render(st.scene, st.cam); g.drawImage(renderer.domElement, k * S, r * S, S, S); }); g.fillStyle = "#222"; g.font = "16px sans-serif"; g.fillText(id, 8, r * S + 20); });
+}
+window.ready = true;
+</script>

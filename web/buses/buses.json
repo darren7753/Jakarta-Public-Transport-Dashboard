@@ -1,0 +1,74 @@
+{
+ "artic-blue": {
+  "size": 224,
+  "cols": 9,
+  "frames": 72,
+  "span": 20.6,
+  "len": 18,
+  "wid": 2.55
+ },
+ "maxi-blue": {
+  "size": 224,
+  "cols": 9,
+  "frames": 72,
+  "span": 16.6,
+  "len": 14,
+  "wid": 2.55
+ },
+ "single-blue": {
+  "size": 160,
+  "cols": 9,
+  "frames": 72,
+  "span": 14.6,
+  "len": 12,
+  "wid": 2.55
+ },
+ "single-red": {
+  "size": 160,
+  "cols": 9,
+  "frames": 72,
+  "span": 14.6,
+  "len": 12,
+  "wid": 2.55
+ },
+ "single-orange": {
+  "size": 160,
+  "cols": 9,
+  "frames": 72,
+  "span": 14.6,
+  "len": 12,
+  "wid": 2.55
+ },
+ "medium-red": {
+  "size": 160,
+  "cols": 9,
+  "frames": 72,
+  "span": 10,
+  "len": 7.4,
+  "wid": 2.25
+ },
+ "royal-purple": {
+  "size": 160,
+  "cols": 9,
+  "frames": 72,
+  "span": 11.2,
+  "len": 8.6,
+  "wid": 2.3
+ },
+ "double-decker": {
+  "size": 224,
+  "cols": 9,
+  "frames": 72,
+  "span": 16.1,
+  "len": 13.5,
+  "wid": 2.55
+ },
+ "van": {
+  "size": 160,
+  "cols": 9,
+  "frames": 72,
+  "span": 6.9,
+  "len": 4.3,
+  "wid": 1.72
+ }
+}
