@@ -225,10 +225,12 @@ function drawLines(v) {
 }
 
 // ============================== live buses ==============================
+// Each bus is drawn as a small 3D model (buses.js) that points where it is heading; plain dots are the fallback.
 // Every bus ever seen stays in `fleet`; only buses heard from within LIVE_AGE seconds are drawn.
 // Movement: each bus glides from where it is drawn to its newly reported position over about one reporting
 // interval, so the motion is continuous (the display runs a few seconds behind real time by design).
-const fleet = new Map();      // id -> { b, cur, from, to, t0, dur, gap, vis, col, faded, sx, sy }
+const fleet = new Map();      // id -> { b, cur, from, to, t0, dur, gap, vis, col, faded, sx, sy, model, hdg }
+let drawOrder = [];           // the visible buses, north to south, so nearer ones overlap the ones behind them
 const moving = new Set();     // ids currently gliding
 let serverClock = { ts: 0, local: 0 };
 let lastSince = 0, fleetTotal = 0, liveCount = 0, staleCount = 0;
@@ -242,7 +244,11 @@ const ago = s => s < 90 ? `${Math.round(s)}s` : s < 5400 ? `${Math.round(s / 60)
 function ingest(b) {
   const to = [b.lat, b.lon];
   const e = fleet.get(b.id);
-  if (!e) { fleet.set(b.id, { b, cur: to, from: to, to, t0: 0, dur: 1, gap: 3000, vis: false, col: "#9a9a9f", faded: false }); return; }
+  if (!e) {
+    fleet.set(b.id, { b, cur: to, from: to, to, t0: 0, dur: 1, gap: 3000, vis: false, col: "#9a9a9f", faded: false,
+                      model: busModel(b.id, b.type), hdg: b.brg ?? 90 });
+    return;
+  }
   if (b.recv <= e.b.recv) return;                       // duplicate from the overlap window
   const gap = (b.recv - e.b.recv) * 1000;               // time between this bus's last two reports
   e.gap = e.gap * 0.6 + Math.min(gap, 20000) * 0.4;     // smoothed reporting interval
@@ -265,41 +271,44 @@ function ingest(b) {
   e.b = b;
 }
 
-const radiusFor = z => Math.min(5.5, Math.max(3, 3 + (z - 10.5) * 0.5));   // dots grow smoothly with zoom
+const radiusFor = z => Math.min(5.5, Math.max(3, 3 + (z - 10.5) * 0.5));   // the fallback dots grow smoothly with zoom
+const FADED_SIZE = 0.75;                                  // buses of other routes while one route is focused: smaller and see-through
 
+let lastTurn = 0;
 function drawBuses(v) {
   const ctx = busCv.ctx;
   pin(busCv);
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, cw, ch);
   if (!document.getElementById("showlive").checked) return;
-  const W = 256 * v.f, { ox, oy } = v, r = radiusFor(v.z);
-  const place = e => {                                  // fills e.sx / e.sy with the dot's container pixel
+  const W = 256 * v.f, { ox, oy } = v, r = radiusFor(v.z), px = busPx(v.z), edge = px * 1.5;
+  const now = performance.now(), ease = 1 - Math.exp(-Math.min(now - lastTurn, 1000) / 450); lastTurn = now;
+  const fe = focusBus && fleet.get(focusBus);
+  const one = (e, size) => {
+    if (drawBusSprite(ctx, dpr, e.model, e.sx, e.sy, e.hdg, size)) return;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);               // picture not loaded: a dot in the route's colour
+    ctx.fillStyle = e.col; ctx.beginPath(); ctx.arc(e.sx, e.sy, r, 0, 6.2832); ctx.fill();
+  };
+  drawOrder.forEach(e => {                                // where is it on screen, and which way does it point
     const lat = e.cur[0], lon = e.cur[1];
     const s = Math.sin(lat * RAD);
-    const x = (lon + 180) / 360 * W - ox, y = (0.5 - Math.log((1 + s) / (1 - s)) / FOUR_PI) * W - oy;
-    e.sx = x; e.sy = y;
-    return x > -12 && x < cw + 12 && y > -12 && y < ch + 12;
-  };
-  ctx.fillStyle = "#8a8a8f"; ctx.globalAlpha = 0.3;     // pass 1: faded buses (other routes while one is focused)
-  fleet.forEach(e => {
-    if (!e.vis) { e.sx = undefined; return; }
-    if (!place(e) || !e.faded) return;
-    ctx.beginPath(); ctx.arc(e.sx, e.sy, 2, 0, 6.2832); ctx.fill();
+    e.sx = (lon + 180) / 360 * W - ox; e.sy = (0.5 - Math.log((1 + s) / (1 - s)) / FOUR_PI) * W - oy;
+    e.on = e.sx > -edge && e.sx < cw + edge && e.sy > -edge && e.sy < ch + edge;
+    if (e.b.brg != null) e.hdg += (((e.b.brg - e.hdg) % 360 + 540) % 360 - 180) * ease;   // turn smoothly, the short way round
   });
-  ctx.globalAlpha = 0.95; ctx.strokeStyle = "#222"; ctx.lineWidth = r < 3.6 ? 0.6 : 1;   // pass 2: normal buses on top
-  fleet.forEach(e => {
-    if (!e.vis || e.faded || e.sx < -12 || e.sx > cw + 12 || e.sy < -12 || e.sy > ch + 12) return;
-    ctx.fillStyle = e.col;
-    ctx.beginPath(); ctx.arc(e.sx, e.sy, r, 0, 6.2832); ctx.fill(); ctx.stroke();
-  });
-  ctx.globalAlpha = 1;
-  const fe = focusBus && fleet.get(focusBus);                // the drilled-down bus: bigger dot with a ring
-  if (fe && fe.vis && fe.sx !== undefined) {
-    ctx.beginPath(); ctx.arc(fe.sx, fe.sy, r + 7, 0, 6.2832); ctx.lineWidth = 4; ctx.strokeStyle = "#fff"; ctx.stroke();
-    ctx.beginPath(); ctx.arc(fe.sx, fe.sy, r + 7, 0, 6.2832); ctx.lineWidth = 1.5; ctx.strokeStyle = "#111"; ctx.stroke();
-    ctx.fillStyle = fe.col; ctx.beginPath(); ctx.arc(fe.sx, fe.sy, r + 2, 0, 6.2832); ctx.fill(); ctx.lineWidth = 1.2; ctx.stroke();
+  ctx.globalAlpha = 0.3;                                  // pass 1: faded buses (other routes while one is focused)
+  drawOrder.forEach(e => { if (e.on && e.faded) one(e, px * FADED_SIZE); });
+  ctx.globalAlpha = 1;                                    // pass 2: normal buses on top
+  drawOrder.forEach(e => { if (e.on && !e.faded && e !== fe) one(e, px); });
+  if (fe && fe.vis && fe.on) {                            // the drilled-down bus: bigger, on a disc in its route's colour
+    const big = px * 1.25, R = busLen(busSheets[fe.model] || { len: 12 }, big) * 0.5 + 7;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.beginPath(); ctx.arc(fe.sx, fe.sy, R, 0, 6.2832);
+    ctx.globalAlpha = 0.25; ctx.fillStyle = fe.col; ctx.fill(); ctx.globalAlpha = 1;
+    ctx.lineWidth = 5; ctx.strokeStyle = "#fff"; ctx.stroke(); ctx.lineWidth = 2; ctx.strokeStyle = "#111"; ctx.stroke();
+    one(fe, big);
   }
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 }
 
 // One entry point for drawing. Called from every map move/zoom event (synchronously, so the overlays are updated in
@@ -379,7 +388,9 @@ function updateLiveMarkers() {
     e.vis = isLive(b) && (r ? lastVisIds.has(r.id) : allTypes);          // only buses transmitting right now
     e.faded = anySel && !(r && selected.has(r.id));
     e.col = r ? r.color : "#9a9a9f";
+    if (!e.vis) e.sx = undefined;
   });
+  drawOrder = [...fleet.values()].filter(e => e.vis).sort((a, b) => b.cur[0] - a.cur[0]);
 }
 
 const liveTip = e => {
@@ -390,16 +401,21 @@ const liveTip = e => {
 };
 
 // ============================== hover + click (hit-testing by hand) ==============================
-const BUS_HIT_PX = 9, LINE_HIT_PX = 7, STOP_HIT_PX = 7;
+const BUS_HIT_PX = 5, LINE_HIT_PX = 7, STOP_HIT_PX = 7;
 let hoverBusId = null, hover = { kind: null, key: null }, hoverRaf = 0, hoverPt = null;
 const hoverTip = L.tooltip({ direction: "top", offset: [0, -8], opacity: 0.96 });
 
-function busAt(pt) {
-  let best = null, bestD = BUS_HIT_PX * BUS_HIT_PX;
+function busAt(pt) {                                      // the bus whose body is under (or within a few px of) the pointer
+  let best = null, bestD = 1;
+  const px = busPx(map.getZoom());
   fleet.forEach((e, id) => {
     if (!e.vis || e.sx === undefined) return;
-    const dx = e.sx - pt.x, dy = e.sy - pt.y, d = dx * dx + dy * dy;
-    if (d <= bestD) { bestD = d; best = id; }
+    const m = busSheets[e.model], size = px * (e.faded ? FADED_SIZE : id === focusBus ? 1.25 : 1);
+    const len = m ? busLen(m, size) : 8, wid = m ? len * m.wid / m.len * 1.5 : 8;      // x1.5: from this angle you also see its side
+    const dx = e.sx - pt.x, dy = e.sy - pt.y, a = e.hdg * RAD, s = Math.sin(a), c = Math.cos(a);
+    const along = (dx * s - dy * c) / (len / 2 + BUS_HIT_PX), across = (dx * c + dy * s) / (wid / 2 + BUS_HIT_PX);
+    const d = along * along + across * across;            // < 1 = inside an ellipse around the bus
+    if (d < bestD) { bestD = d; best = id; }
   });
   return best;
 }
@@ -456,6 +472,7 @@ function hoverUpdate() {
   map.getContainer().style.cursor = next.kind ? "pointer" : "";
   if (!next.kind) { map.removeLayer(hoverTip); return; }
   let html, at;
+  hoverTip.options.offset = L.point(0, next.kind === "bus" ? -busPx(map.getZoom()) * 0.45 - 4 : -8);   // clear of the bus's roof
   if (next.kind === "bus") { const e = fleet.get(next.key); html = liveTip(e); at = e.cur; }
   else if (next.kind === "stop") { const s = stopPos(next.key); html = `<b>${esc(s[2])}</b><br><span class="muted">stop</span>`; at = map.containerPointToLatLng(hoverPt); }
   else { const r = next.key.r; html = `<b>${esc(r.short)}</b> ${esc(r.long)}<br>→ ${esc(next.key.head)}`; at = map.containerPointToLatLng(hoverPt); }
@@ -853,7 +870,7 @@ function busBodyHtml(e) {
   const kv = (k, v) => v ? `<div class="kv"><span class="muted">${k}</span><span>${v}</span></div>` : "";
   const ups = (b.ups || []).filter(u => u && u[1]);
   return `<div class="bus-status" style="color:${liveNow ? "#1a7f37" : "#b26a00"}">${liveNow ? "● transmitting" : "○ not transmitting"} · heard ${ago(a)} ago</div>` +
-    kv("Heading to", esc(b.head || "")) + kv("Direction", esc(b.dir || "")) + kv("Type", esc(b.type || "")) +
+    kv("Heading to", esc(b.head || "")) + kv("Direction", esc(b.dir || "")) + kv("Type", esc(b.type || "")) + kv("Vehicle", esc(BUS_LABEL[e.model] || "")) +
     kv("Current stop", esc(b.cur || "")) + kv("Previous stop", esc(b.prev || "")) +
     kv("Next stop", b.next ? `${esc(b.next)} · ${b.eta ?? "—"} min` : "") +
     kv("Position", `${b.lat.toFixed(5)}, ${b.lon.toFixed(5)}`) +
