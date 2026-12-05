@@ -23,6 +23,7 @@ IMG_DIR = Path(__file__).parent / "route_images"       # route map images, serve
 IMG_TYPES = {".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png", ".webp": "image/webp"}
 PORT = int(sys.argv[1]) if len(sys.argv) > 1 else 8765
 buses = {}  # bus_body_no -> slim dict, the latest message per bus (in memory only; the page decides who is "live")
+full = {}   # bus_body_no -> every upcoming stop [stop_id, name, eta], sent only for the bus being looked at
 lock = threading.Lock()
 stats = {"connected": False, "msgs": 0, "last_msg": 0.0, "since": time.time()}
 
@@ -49,8 +50,9 @@ def on_message(c, ud, msg):
     now = time.time()
     nxt = (p.get("next_stops") or "")
     name_of = lambda s: (s or "").split("-", 1)[-1]          # "H00082P-Jatinegara" -> "Jatinegara"
-    ups = [[s.get("stop_id"), s.get("name"), s.get("eta")]    # upcoming stops with their ETA in minutes
-           for s in (p.get("stops") or [])[:6] if isinstance(s, dict)]
+    allups = [[s.get("stop_id"), s.get("name"), s.get("eta")]  # every upcoming stop with its ETA in minutes, usually to the end of the trip
+              for s in (p.get("stops") or []) if isinstance(s, dict)]
+    ups = allups[:6]                                          # the first few go to every client; the rest only for the bus being looked at
     slim = {
         "cur": name_of(p.get("curr_stops")), "prev": name_of(p.get("prev_stops")), "ups": ups,
         "pax": p.get("passengers_status") or "",
@@ -62,6 +64,7 @@ def on_message(c, ud, msg):
     }
     with lock:
         buses[bid] = slim
+        full[bid] = allups
         stats["msgs"] += 1
         stats["last_msg"] = now
 
@@ -85,20 +88,25 @@ class Handler(SimpleHTTPRequestHandler):
     def do_GET(self):
         path, _, query = self.path.partition("?")
         if path == "/api/live":
-            # ?since=<epoch seconds> returns only buses updated after that moment (everything if omitted)
-            since = 0.0
+            # ?since=<epoch seconds> returns only buses updated after that moment (everything if omitted).
+            # &bus=<id> also returns that bus's full list of upcoming stops as "full".
+            since, want = 0.0, ""
             for kv in query.split("&"):
                 if kv.startswith("since="):
                     try:
                         since = float(kv[6:])
                     except ValueError:
                         pass
+                elif kv.startswith("bus="):
+                    want = unquote(kv[4:])
             now = time.time()
             with lock:
                 out = [b for b in buses.values() if b["recv"] > since]
                 body = {"ts": now, "connected": stats["connected"], "msgs": stats["msgs"],
                         "last_msg_age": round(now - stats["last_msg"], 1) if stats["last_msg"] else None,
                         "total": len(buses), "buses": out}
+                if want in buses:
+                    body["full"] = {"id": want, "recv": buses[want]["recv"], "ups": full.get(want, [])}
             data = json.dumps(body, separators=(",", ":")).encode()
             self.send_response(200)
             self.send_header("Content-Type", "application/json")

@@ -38,13 +38,19 @@ svg { display: block; fill: none; stroke: currentColor; stroke-width: 1.8; strok
 #halo::before { content: ""; position: absolute; width: 38px; height: 38px; margin: -19px; border-radius: 50%; background: var(--accent); opacity: .2; }
 #halo.on i { animation: pulse 2.2s cubic-bezier(.2, .6, .3, 1) infinite; }
 @keyframes pulse { from { transform: scale(.3); opacity: .42; } to { transform: scale(1); opacity: 0; } }
-#tip { position: absolute; left: 0; top: 0; display: flex; align-items: center; gap: 11px; width: max-content; max-width: min(340px, calc(100vw - 16px)); padding: 9px 13px; border-radius: 13px; background: var(--card); box-shadow: var(--shadow);
-       font-size: 13px; pointer-events: none; opacity: 0; transition: opacity .14s; will-change: transform; }
+#tip { position: absolute; left: 0; top: 0; width: max-content; min-width: 200px; max-width: min(320px, calc(100vw - 16px)); border-radius: 13px; overflow: hidden;
+       background: var(--card); box-shadow: var(--shadow); font-size: 13px; pointer-events: none; opacity: 0; transition: opacity .14s; will-change: transform; }
 #tip.on { opacity: 1; }
 #tip b { font-weight: 600; } #tip small { display: block; font-size: 12px; color: var(--ink2); }
-#tip.tinted small { color: inherit; } :root[data-theme="dark"] #tip.tinted { box-shadow: var(--shadow), 0 0 0 1px rgba(255, 255, 255, .22); }
+/* the title band: route colour (text colour from inkOn in app.js), or grey for a stop */
+#tip .band { display: flex; align-items: baseline; gap: 7px; padding: 6px 12px; background: var(--fill); font-size: 12.5px; font-weight: 600; line-height: 1.3; }
+#tip .band .code { font-size: 14px; font-weight: 700; flex: none; }
+#tip .band svg { flex: none; align-self: center; }
+#tip .body { display: flex; align-items: center; gap: 10px; padding: 8px 12px 9px; }
+#tip .routes { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 5px; }
+#tip .routes .badge { min-width: 32px; padding: 1px 6px; border-radius: 6px; }
 /* one picture (column 2, row 1: a three-quarter view) out of a vehicle's sheet of 8 x 6, each shown 84 px wide and cropped to the tile */
-#tip .veh { flex: none; width: 84px; height: 58px; margin: -2px 0 -2px -6px; border-radius: 9px; background: #f2f2f5 no-repeat -169px -98px / 672px 504px; }
+#tip .veh { flex: none; width: 84px; height: 58px; margin: -6px -4px -6px -10px; background: no-repeat -169px -98px / 672px 504px; }
 .maplibregl-ctrl-bottom-left { left: calc(var(--in-l, 0px) + 6px); bottom: var(--in-b, 0px); transition: left .5s var(--spring); }
 .maplibregl-ctrl-attrib.maplibregl-compact { background-color: var(--glass); color: var(--ink2); }
 .maplibregl-ctrl-attrib-button { opacity: .45; }
@@ -128,6 +134,8 @@ h1 .badge { font-size: 14px; }
 .stops.run .next { font-size: 17px; font-weight: 600; letter-spacing: -.02em; } .stops.run .next time { color: var(--link); }
 .stops.run .next::after { background: var(--accent); border-color: var(--card); box-shadow: 0 0 0 2px var(--accent); }
 .kv { display: flex; justify-content: space-between; gap: 18px; padding: 10px 16px; font-size: 14px; } .kv + .kv { border-top: 1px solid var(--line); }
+.kv small { display: block; font-size: 12px; color: var(--ink2); }
+.quiet { margin: 8px 0 0; font-size: 13px; color: var(--ink2); }
 .kv span:first-child { color: var(--ink2); flex: none; } .kv span:last-child { text-align: right; font-variant-numeric: tabular-nums; min-width: 0; overflow-wrap: anywhere; }
 
 /* reopen pill, shown while the panel is hidden */
@@ -164,19 +172,41 @@ body.img #side2 { opacity: 1; visibility: visible; transform: none; transition: 
 .st { position: absolute; display: flex; align-items: center; height: 30px; margin-top: -15px; width: calc(50% - 28px); font-size: 12.500px; line-height: 14px; letter-spacing: -.01em; }
 .st.r { left: calc(50% + 22px); text-align: left; flex-direction: row-reverse; justify-content: flex-end; } .st.l { right: calc(50% + 22px); text-align: right; justify-content: flex-end; }
 .one .st.r { left: calc(50% - 8px); width: calc(50% + 8px); } .one .dia, .dia.one { left: -24%; width: 100%; } .dia.one .st.r { width: calc(74% + 0px); }
-.st > span { min-width: 0; padding: 0 12px 0 14px; transition: color .4s; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.st > span { min-width: 0; padding: 0 12px 0 14px; transition: color .4s, opacity .4s; }
+.st .nm { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .st.l > span { padding: 0 14px 0 12px; }
 .st:hover > span { color: var(--link); }
 .st > i { position: relative; flex: none; width: 16px; height: 16px; } .st > i::before { content: ""; position: absolute; inset: 2px; border-radius: 4px; background: var(--card); box-shadow: 0 0 0 2px var(--ink); transition: box-shadow .4s, transform .5s var(--spring); }
 .st.station > i::before { border-radius: 50%; } .st.end > i::before { inset: -5px; border-radius: 8px; } .st.end > i > svg { position: absolute; left: -.5px; top: -.5px; } .st.stop > i::before { inset: 4px; border-radius: 3px; }
-.st em { font-style: normal; font-weight: 600; color: var(--link); font-variant-numeric: tabular-nums; white-space: nowrap; } .st em:not(:empty)::before { content: " "; white-space: pre; }
-.st.here > span { font-weight: 600; } .st.here > span, .st.next > span { -webkit-line-clamp: 3; } .st.next > i::before { box-shadow: 0 0 0 2.500px var(--accent); animation: nudge 1.600s ease-in-out infinite; }
+/* under the name: arrival time and minutes ("22:36 · 2 min"), or "Here" */
+.st em { display: block; margin-top: 2px; font-style: normal; font-size: 12px; line-height: 14px; color: var(--link); font-variant-numeric: tabular-nums; white-space: nowrap; } .st em:empty { display: none; }
+.st em b { font-weight: 600; } .st.here em { font-weight: 600; }
+.st.timed em { color: var(--ink2); } .st.timed em b { color: var(--ink); }
+/* a selected bus: stops it has passed go grey, the other way fades */
+.st.past > span { color: var(--ink2); } .st.past > i::before { box-shadow: 0 0 0 2px var(--quiet); } .st.dim { opacity: .32; }
+.dia[data-solo="d"] [data-l="u"], .dia[data-solo="u"] [data-l="d"] { opacity: .3; } .track, .dir { transition: opacity .4s; }
+.st.here > span { font-weight: 600; } .st.here .nm, .st.next .nm { -webkit-line-clamp: 3; } .st.next > i::before { box-shadow: 0 0 0 2.500px var(--accent); animation: nudge 1.600s ease-in-out infinite; }
 .st:focus-visible { outline-offset: -2px; border-radius: 12px; }
 @keyframes nudge { 50% { transform: scale(1.28); } }
 .cap { position: absolute; left: 50%; width: 104px; height: 34px; margin: -17px 0 0 -52px; display: grid; place-items: center; border-radius: 12px; background: var(--card); box-shadow: 0 0 0 3px var(--c), 0 4px 14px rgba(0, 0, 0, .12); transition: box-shadow .4s; }
 .cap.next { box-shadow: 0 0 0 3px var(--accent), 0 4px 14px rgba(0, 0, 0, .12); }
-.capname em { font-style: normal; color: var(--link); font-variant-numeric: tabular-nums; white-space: nowrap; } .capname em:not(:empty)::before { content: " "; white-space: pre; }
+.capname em { display: block; font-style: normal; font-size: 12.5px; line-height: 16px; font-weight: 400; color: var(--link); font-variant-numeric: tabular-nums; white-space: nowrap; } .capname em:empty { display: none; } .capname em b { font-weight: 600; }
 .capname { position: absolute; left: 50%; transform: translateX(-50%); width: 88%; text-align: center; font-size: 15px; line-height: 18px; font-weight: 600; letter-spacing: -.018em; text-wrap: balance; }
+/* "+1": more buses on their way to this stop; hovering the stop (or tapping this) lists them */
+.plus { display: inline-block; margin-left: 3px; padding: 0 5px; border-radius: 8px; background: var(--ink); color: var(--ground); font-size: 10.5px; line-height: 15px; font-weight: 600; vertical-align: 1px; cursor: pointer; }
+/* the list of buses on their way to one stop, in the style of the map tooltip */
+#stoptip { position: absolute; z-index: 5; width: 256px; border-radius: 13px; overflow: hidden; background: var(--card); box-shadow: var(--shadow); font-size: 13px; line-height: 1.3; animation: appear .15s; }
+#stoptip.left { left: 10px; } #stoptip.right { right: 10px; } #stoptip.mid { left: 50%; transform: translateX(-50%); }
+#stoptip .band { display: flex; align-items: center; gap: 7px; padding: 6px 12px; background: var(--fill); font-size: 12.5px; font-weight: 600; }
+#stoptip .band svg { flex: none; } #stoptip .band span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#stoptip .band small { margin-left: auto; padding-left: 6px; font-weight: 400; color: var(--ink2); white-space: nowrap; }
+#stoptip button { display: flex; align-items: center; gap: 8px; width: 100%; padding: 4px 12px 4px 4px; text-align: left; }
+#stoptip button + button { border-top: 1px solid var(--line); } #stoptip button:hover { background: var(--press); }
+#stoptip b { font-weight: 600; } #stoptip small { display: block; font-size: 12px; color: var(--ink2); }
+#stoptip .t { margin-left: auto; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; } #stoptip button:first-of-type .t b { color: var(--link); }
+/* the vehicle's picture, as in the map tooltip (cell 2, 1 of its 8 x 6 sheet), at two thirds the size */
+#stoptip .veh { flex: none; width: 56px; height: 40px; background: no-repeat -113px -66px / 448px 336px; }
+#stoptip p { margin: 0; padding: 5px 12px 7px; border-top: 1px solid var(--line); font-size: 11.5px; color: var(--ink2); }
 .dia .note { position: absolute; left: 20px; right: 20px; bottom: 10px; margin: 0; text-align: center; }
 
 /* a bus on the line */
