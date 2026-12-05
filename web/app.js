@@ -4,8 +4,8 @@ import { LIVE_AGE, fleet, busLayer, headingAt, posAt, ageOf, isLive, lngLatOf, i
 import { MODELS, VEHICLE, vehicleOf } from "./vehicles.js";
 import { ORIGIN, initRoads } from "./road.js";
 import { viewer } from "./viewer.js";
-import { stopKind } from "./icons.js";
-import { initLine, showLine, updateLine, redrawLine, lineWidth, lineInfo, onLineClick } from "./line.js";
+import { stopKind, glyph } from "./icons.js";
+import { initLine, showLine, updateLine, redrawLine, lineWidth, lineInfo, onLineClick, setFull, clock } from "./line.js";
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -22,6 +22,8 @@ const ICON = {
 const n = x => x.toLocaleString("en-US"), plural = (k, w, ws = w + "s") => `${n(k)} ${k === 1 ? w : ws}`;
 const dash = s => String(s ?? "").replace(/ - /g, " – ");
 const ago = s => s < 90 ? `${Math.round(s)} s` : `${Math.round(s / 60)} min`;
+// What "live" means here: the feed has no "in service" flag, a bus just stops sending (parked, end of shift)
+const QUIET = `${LIVE_AGE / 60} minutes`;
 const hm = m => m >= 60 ? `${+(m / 60).toFixed(1)} h` : `${m} min`;
 const toMin = s => { const [a, b] = s.split(":"); return +a * 60 + +b; };
 const compass = d => ["N", "NE", "E", "SE", "S", "SW", "W", "NW"][Math.round((((d % 360) + 360) % 360) / 45) % 8];
@@ -33,7 +35,7 @@ const badge = r => `<span class="badge" style="background:${r.color};color:${r.t
 
 // ============================== state ==============================
 // Four levels, one panel: all services > one service > one route > one bus. Back, Esc and clicking empty map go up one.
-let D, routeById = new Map(), types = [], routeImages = {}, network, stopText = new Map();
+let D, routeById = new Map(), types = [], routeImages = {}, network, stopText = new Map(), routesAt = new Map();
 let service = null, route = null, bus = null, follow = false;
 let live = null, polled = false, liveCount = 0, liveByRoute = new Map(), liveByType = new Map();
 let hide1 = false, hide2 = false;
@@ -169,7 +171,7 @@ function listView() {
     put(box, !q && !s
       ? `<div class="group">${types.map(t => `<button class="row" type="button" data-service="${esc(t.name)}"><span class="tile" style="background:${t.color};color:${t.text}">${ICON.bus}</span>
           <span class="main"><b>${esc(t.name)}</b><small>${plural(t.routes.length, "route")}</small></span><span class="num" data-t="${esc(t.name)}"></span><span class="chev">${ICON.chev}</span></button>`).join("")}</div>
-          <p class="note">You can also click any line or bus on the map.</p>`
+          <p class="note">You can also click any line or bus on the map.<br>A bus is live while it keeps sending its position. Buses quiet for over ${QUIET} (parked, end of shift) are hidden.</p>`
       : (direct.length ? (q ? `<h2>Routes <span>${direct.length}</span></h2>` : "") + `<div class="group">${(q ? direct : [...direct].sort(byShort)).map(r => routeRow(r)).join("")}</div>` : "") +
         (viaStop.length ? `<h2>By stop <span>${viaStop.length}</span></h2><div class="group">${viaStop.map(([r, st]) => routeRow(r, st)).join("")}</div>` : "") +
         (!direct.length && !viaStop.length ? `<div class="group empty">No route or stop matches “${esc(q)}”.</div>` : ""));
@@ -225,17 +227,19 @@ function routeView(r) {
 
 function busView(id) {
   const r = routeOfBus();
-  const v = shell(r ? "Route " + r.short : "All services", `<h1></h1><div class="acts"><button class="pill" type="button" data-act="follow"></button>${r ? `<button class="pill" type="button" data-act="image"></button>` : ""}</div>`,
-    `<h2>Next stops</h2><div class="group"><ol class="stops run" style="--c:${r ? r.color : "#aaaaaa"}"></ol></div><h2>Details</h2><div class="group info"></div>`);
+  const v = shell(r ? "Route " + r.short : "All services", `<h1></h1><p class="quiet" hidden></p><div class="acts"><button class="pill" type="button" data-act="follow"></button>${r ? `<button class="pill" type="button" data-act="image"></button>` : ""}</div>`,
+    `<h2>Details</h2><div class="group info"></div>`);
   v.update = () => {
     const e = fleet.get(id), b = e.b, age = ageOf(b), on = age <= LIVE_AGE;
     put(v.$("h1"), `${r ? badge(r) : ""} <b class="id">${esc(b.id)}.</b> ${on ? "To " + esc(b.head || "an unlisted stop") + "." : "No longer reporting."}`);
-    const ups = (b.ups || []).filter(u => u && u[1]), list = ups.length ? ups : b.next ? [[null, b.next, b.eta]] : [];
-    const past = b.prev && b.prev !== list[0]?.[1] ? b.prev : "";
-    put(v.$(".run"), (past ? `<li class="past"><span>${esc(past)}</span></li>` : "") + list.map((u, i) => `<li class="${i ? "" : "next"}"><span>${esc(u[1])}</span><time>${u[2] == null ? (i ? "" : "Here") : u[2] < 1 ? "Now" : esc(u[2]) + " min"}</time></li>`).join("") || `<li>No upcoming stop reported</li>`);
+    v.$(".quiet").hidden = on; if (!on) put(v.$(".quiet"), `Quiet for ${ago(age)}. Buses are hidden from the map after ${QUIET} without a report.`);
+    // The stops ahead, with their times, are on the live diagram; only when it isn't on screen does the next one show here
+    const u = (b.ups || []).find(x => x && x[1]) || (b.next ? [null, b.next, b.eta] : null);
+    const nextStop = !u || (document.body.classList.contains("img") && shownMode() === "live") ? "" :
+      esc(u[1]) + (u[2] == null ? ", here now" : u[2] < 1 ? ", now" : ` · ${clock(b.recv, u[2])} · ${u[2]} min`);
     const trip = r && r.trips.find(t => t.id === b.trip);
     const plan = trip && trip.freq.length ? trip.freq.map(x => `Every ${hm(x[2])}, ${esc(x[0])}–${esc(x[1])}`).join("<br>") + "<br>" + esc(daysLabel(D.services[trip.svc] || trip.svc)) : "";
-    put(v.$(".info"), [["Last heard", ago(age) + " ago"], ["Route", r ? esc(dash(r.long)) : "Not in the schedule"], ["Service", esc(b.type)], ["Vehicle", VEHICLE[vehicleOf(b.id, b.type)]], ["Direction", esc(b.dir ? b.dir[0].toUpperCase() + b.dir.slice(1) : "")], ["Scheduled", plan], ["Passengers", esc(b.pax)],
+    put(v.$(".info"), [["Next stop", on && nextStop], ["Last heard", ago(age) + " ago" + (on ? `<small>hidden after ${LIVE_AGE / 60} min without a report</small>` : "")], ["Route", r ? esc(dash(r.long)) : "Not in the schedule"], ["Service", esc(b.type)], ["Vehicle", VEHICLE[vehicleOf(b.id, b.type)]], ["Direction", esc(b.dir ? b.dir[0].toUpperCase() + b.dir.slice(1) : "")], ["Scheduled", plan], ["Passengers", esc(b.pax)],
       ["Facing", facing(fleet.get(b.id))], ["Position", `${b.lat.toFixed(5)}, ${b.lon.toFixed(5)}`], ["Trip", esc(b.trip)]].filter(x => x[1]).map(([a, c]) => `<div class="kv"><span>${a}</span><span>${c}</span></div>`).join(""));
     const f = v.$('[data-act="follow"]'); f.textContent = follow ? "Following" : "Follow"; f.classList.toggle("on", !follow); f.setAttribute("aria-pressed", follow);
     imageButton(v.$('[data-act="image"]'));
@@ -385,7 +389,7 @@ function lineAt(p, r = 5) {
   const hit = map.queryRenderedFeatures([[p.x - r, p.y - r], [p.x + r, p.y + r]], { layers: ["sel", "routes"] })[0];
   return hit && hit.properties;
 }
-function stopAt(p) { const r = 6, f = map.getSource("stops") && map.queryRenderedFeatures([[p.x - r, p.y - r], [p.x + r, p.y + r]], { layers: ["stops", "stop-icons", "stop-ends"] })[0]; return f && f.properties; }
+function stopAt(p) { const r = 6, f = map.getSource("stops") && map.queryRenderedFeatures([[p.x - r, p.y - r], [p.x + r, p.y + r]], { layers: ["stop-icons", "stop-ends"] })[0]; return f && f.properties; }
 // Text colour on a route's own colour: the official one, unless it is too faint for small text (white on the light greens is).
 const lum = hex => { const [r, g, b] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255).map(c => c <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4); return .2126 * r + .7152 * g + .0722 * b; };
 const contrast = (a, b) => { const [x, y] = [lum(a), lum(b)]; return (Math.max(x, y) + .05) / (Math.min(x, y) + .05); };
@@ -397,22 +401,30 @@ function usualModel(r) {
   k.forEach((c, kind) => { if (best == null || c > k.get(best)) best = kind; });
   return best == null ? vehicleOf("", r.type) : MODELS[best];
 }
-const tipBox = (model, txt) => `<i class="veh" style="background-image:url(buses/${model}.webp)"></i><span>${txt}</span>`;
-const busTip = e => { const b = e.b, r = routeById.get(b.route); return tipBox(MODELS[e.kind], `<b>${esc(b.id)}</b> · ${esc(r ? r.short : b.route || "?")}<small>To ${esc(b.head || "–")}</small>${b.next ? `<small>Next: ${esc(b.next)}${b.eta != null ? `, ${b.eta} min` : ""}</small>` : ""}<small>${VEHICLE[MODELS[e.kind]]}</small>`); };
+// Tooltip: a title band (the route's colour, or grey for a stop) over a plain body. Bus, line and stop share the layout.
+const band = (r, txt) => `<div class="band"${r ? ` style="background:${r.color};color:${inkOn(r)}"` : ""}>${txt}</div>`;
+const routeBand = (r, id) => band(r, r ? `<b class="code">${esc(r.short)}</b><span>${esc(dash(r.long))}</span>` : `<b class="code">${esc(id || "?")}</b>`);
+const tipBody = (model, txt) => `<div class="body">${model ? `<i class="veh" style="background-image:url(buses/${model}.webp)"></i>` : ""}<span>${txt}</span></div>`;
+const busTip = e => { const b = e.b, r = routeById.get(b.route); return routeBand(r, b.route) + tipBody(MODELS[e.kind], `<b>${esc(b.id)}</b> to ${esc(b.head || "–")}${b.next ? `<small>Next: ${esc(b.next)}${b.eta != null ? `, ${b.eta} min` : ""}</small>` : ""}<small>${VEHICLE[MODELS[e.kind]]}</small>`); };
+const lineTip = r => routeBand(r) + tipBody(usualModel(r), `<b>${!live ? "No live data" : liveByRoute.get(r.id) ? plural(liveByRoute.get(r.id), "bus", "buses") + " live" : "No bus live right now"}</b><small>${esc(r.type)}</small>`);
+const TIP_ROUTES = 6;      // badges shown on a stop before "+n"
+const stopTip = s => { const rs = routesAt.get(s.id) || [];
+  return band(null, `${glyph(s.kind, 16)}<span>${{ terminal: "Terminus", station: "BRT station", stop: "Bus stop" }[s.kind]}</span>`) +
+    tipBody(null, `<b>${esc(s.name)}</b>${rs.length ? `<span class="routes">${rs.slice(0, TIP_ROUTES).map(badge).join("")}${rs.length > TIP_ROUTES ? `<small>+${rs.length - TIP_ROUTES}</small>` : ""}</span>` : ""}`); };
 function hover() {
   hoverRaf = 0;
-  let key = "", html = "", rid = null, hb = null, of = null;   // of: the route whose colour the tooltip takes
+  let key = "", html = "", rid = null, hb = null;
   if (pt && !map.isMoving()) {
     const id = busAt(pt);
-    if (id) { hb = id; key = "b" + id; html = busTip(fleet.get(id)); of = routeById.get(fleet.get(id).b.route); }
+    if (id) { hb = id; key = "b" + id; html = busTip(fleet.get(id)); }
     else {
       const s = stopAt(pt), l = !s && lineAt(pt);
-      if (s) { key = "s" + s.id; html = `<span><b>${esc(s.name)}</b><small>${{ terminal: "Terminus", station: "BRT station", stop: "Bus stop" }[s.kind]}</small></span>`; }
-      else if (l) { const r = routeById.get(l.rid); rid = l.rid; of = r; key = "l" + l.rid; html = tipBox(usualModel(r), `<b>${esc(r.short)}</b> · ${esc(dash(r.long))}<small>${esc(r.type)} · ${live ? plural(liveByRoute.get(r.id) || 0, "bus", "buses") + " live" : "no live data"}</small>`); }
+      if (s) { key = "s" + s.id; html = stopTip(s); }
+      else if (l) { rid = l.rid; key = "l" + l.rid; html = lineTip(routeById.get(l.rid)); }
     }
   }
   if (key) {
-    put(tip, html); tip.style.background = of ? of.color : ""; tip.style.color = of ? inkOn(of) : ""; tip.classList.toggle("tinted", !!of);
+    put(tip, html);
     const w = tip.offsetWidth, h = tip.offsetHeight;      // kept clear of the panels and of the buttons on the right (68 px)
     tip.style.transform = `translate3d(${Math.round(Math.max(inset.left + 8, Math.min(innerWidth - inset.right - 68 - w, pt.x - w / 2)))}px,${Math.round(pt.y - h - 16 < 8 ? pt.y + 20 : pt.y - h - 16)}px,0)`;
   }
@@ -483,10 +495,10 @@ addEventListener("resize", () => layout(false));
 let since = 0;
 async function poll() {
   try {
-    const res = await fetch(`/api/live?since=${since}`, { cache: "no-store" });
+    const res = await fetch(`/api/live?since=${since}${bus ? "&bus=" + encodeURIComponent(bus) : ""}`, { cache: "no-store" });
     if (!res.ok) throw new Error(res.status);
     const j = await res.json();
-    live = j; setServerTime(j.ts);
+    live = j; setServerTime(j.ts); setFull(j.full || null);
     j.buses.forEach(ingest);
     since = Math.max(0, j.ts - 3);                        // small overlap so nothing is missed
   } catch (e) { live = null; }
@@ -508,6 +520,8 @@ Promise.all([fetch("data.json").then(r => r.json()), fetch("route_images.json").
   D = d; routeImages = imgs; initRoads(d); initLine(d);
   routeById = new Map(D.routes.map(r => [r.id, r]));
   D.routes.forEach(r => stopText.set(r.id, [...new Set(r.trips.flatMap(t => t.stops.map(s => D.stops[s]?.[0] || "")))]));
+  D.routes.forEach(r => new Set(r.trips.flatMap(t => t.stops)).forEach(s => routesAt.has(s) ? routesAt.get(s).push(r) : routesAt.set(s, [r])));
+  routesAt.forEach(rs => rs.sort(byShort));
   const g = new Map();
   D.routes.filter(r => r.trips.length).forEach(r => g.has(r.type) ? g.get(r.type).push(r) : g.set(r.type, [r]));
   types = [...g].map(([name, routes]) => ({ name, routes, color: routes[0].color, text: routes[0].text })).sort((a, b) => b.routes.length - a.routes.length);

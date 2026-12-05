@@ -152,7 +152,8 @@ uniform vec3 uSheet; attribute vec2 aPos; varying vec3 vAt; varying vec2 vCell; 
 void main() {
   int k = int(aKind + .5); vec2 g = ground(); vec3 c = through(vec3(g, uHigh[k] * .5 * uPx[k] * uTurn.z));
   vA = mix(aLook.x, aLook.y, uMix) * (1. - smoothstep(.5, 1., uSolid));
-  float brg = aTurn.y > -50. ? onScreen(g, c) : 1.5708, turn = 6.2831853 / uSheet.z, n = floor(brg / turn + .5), off = brg - n * turn;
+  // which way it points on screen, measured on the ground (from the raised centre it would lean on a tilted map)
+  float brg = aTurn.y > -50. ? onScreen(g, through(vec3(g, 0.))) : 1.5708, turn = 6.2831853 / uSheet.z, n = floor(brg / turn + .5), off = brg - n * turn;
   n = mod(n, uSheet.z);                                  // nearest picture, then turned the last few degrees
   vCell = aPos + .5; vAt = vec3(mod(n, uSheet.x), floor(n / uSheet.x), aKind);
   vec2 p = vec2(aPos.x * cos(off) - aPos.y * sin(off), aPos.x * sin(off) + aPos.y * cos(off)) * uSpan[k] * uPx[k] * grown() * clamp(uD / c.z, .62, 1.3);

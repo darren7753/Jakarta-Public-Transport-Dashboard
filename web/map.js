@@ -8,10 +8,10 @@ import { addStopImages } from "./icons.js";
 const PALETTE = {
   light: { land: "#f2f2f5", park: "#e6eee4", water: "#cfdfee", building: "#e8e8ec", tower: "#fbfbfd", minor: "#ffffff", major: "#ffffff", motorway: "#dddde3",
            rail: "#dcdce1", border: "#b9b9c0", text: "#6e6e73", strong: "#1d1d1f", road: "#8a8a90", halo: "rgba(255,255,255,.9)",
-           casing: "#ffffff", stop: "#ffffff", stopRing: "#1d1d1f" },
+           casing: "#ffffff" },
   dark:  { land: "#1d1d1f", park: "#1f2721", water: "#11161d", building: "#262629", tower: "#3a3a3f", minor: "#2a2a2d", major: "#333337", motorway: "#3d3d42",
            rail: "#303034", border: "#55555b", text: "#98989d", strong: "#f5f5f7", road: "#7d7d83", halo: "rgba(20,20,22,.9)",
-           casing: "#0c0c0d", stop: "#1d1d1f", stopRing: "#f5f5f7" },
+           casing: "#0c0c0d" },
 };
 const byZoom = (...s) => ["interpolate", ["exponential", 1.4], ["zoom"], ...s];
 const NAME = ["coalesce", ["get", "name:latin"], ["get", "name"]];
@@ -94,17 +94,14 @@ function fullStyle() {
       line("sel", "sel", { "line-color": lineColour(), "line-width": lineW(1.6, 1) }),
       line("peek-case", "peek", { "line-color": c.casing, "line-width": lineW(1.4, 4) }),
       line("peek", "peek", { "line-color": lineColour(), "line-width": lineW(1.4, 1) }),
-      // Far out a stop is a dot; from about street level it becomes a small sign. Ends of the line are always signs.
-      { id: "stops", type: "circle", source: "stops", maxzoom: 13.4, filter: ["!=", ["get", "kind"], "terminal"], paint: {
-        "circle-radius": ["interpolate", ["linear"], ["zoom"], 9, 1.4, 13, 3.2], "circle-color": c.stop, "circle-stroke-color": c.stopRing,
-        "circle-stroke-width": ["interpolate", ["linear"], ["zoom"], 9, .7, 13, 1.3] } },
       // 3D view only. Drawn over the route lines but slightly see-through, so a line behind a tower still shows.
       { id: "towers", type: "fill-extrusion", source: T, "source-layer": "building", minzoom: 14, filter: ["!=", ["get", "hide_3d"], true], layout: { visibility: tilted ? "visible" : "none" },
         paint: { "fill-extrusion-color": c.tower, "fill-extrusion-opacity": tilted ? TOWER : 0, "fill-extrusion-base": ["interpolate", ["linear"], ["zoom"], 14, 0, 15, ["coalesce", ["get", "render_min_height"], 0]],
           "fill-extrusion-height": ["interpolate", ["linear"], ["zoom"], 14, 0, 15, ["coalesce", ["get", "render_height"], 5]] } },
       ...b.above,
-      { id: "stop-icons", type: "symbol", source: "stops", minzoom: 13, filter: ["!=", ["get", "kind"], "terminal"],
-        layout: { "icon-image": stopImage(), "icon-size": ["interpolate", ["linear"], ["zoom"], 13, .5, 14.5, .72, 17, 1], "icon-allow-overlap": true, "icon-ignore-placement": true } },
+      // A stop is always its sign (roadside stop, BRT station, terminal), small when far out
+      { id: "stop-icons", type: "symbol", source: "stops", filter: ["!=", ["get", "kind"], "terminal"],
+        layout: { "icon-image": stopImage(), "icon-size": ["interpolate", ["linear"], ["zoom"], 9, .36, 13, .5, 14.5, .72, 17, 1], "icon-allow-overlap": true, "icon-ignore-placement": true } },
       { id: "stop-ends", type: "symbol", source: "stops", filter: ["==", ["get", "kind"], "terminal"],
         layout: { "icon-image": stopImage(), "icon-size": ["interpolate", ["linear"], ["zoom"], 10, .72, 14, 1, 17, 1.2], "icon-allow-overlap": true, "icon-ignore-placement": true } },
       { id: "stop-names", type: "symbol", source: "stops", minzoom: 13.2,
