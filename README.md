@@ -10,6 +10,7 @@
 ![MapLibre](https://img.shields.io/badge/map-MapLibre%20GL-396CB2?logo=maplibre&logoColor=white)
 ![WebGL](https://img.shields.io/badge/render-WebGL%202-990000?logo=webgl&logoColor=white)
 ![No build step](https://img.shields.io/badge/front%20end-no%20build%20step-555)
+![License: MIT](https://img.shields.io/badge/license-MIT-blue)
 
 <img src="docs/media/glide.gif" alt="Live buses moving through central Jakarta on the 3D map" width="900">
 
@@ -313,3 +314,7 @@ The app shows the same list in its **Sources** card (the ⓘ button, bottom righ
 ## Disclaimer
 
 This is a personal, non-commercial learning project. It is **not affiliated with or endorsed by Transjakarta**, Pemprov DKI Jakarta or BMKG. The live bus feed and some camera streams are not published for public use. The app only reads them, lightly, and stores nothing. If you run it, please keep it that way. Arrival times are Transjakarta's own estimates and are shown as they come.
+
+## License
+
+The code is released under the [MIT License](LICENSE). It covers the code in this repository only. The data it shows (the live bus feed, the GTFS schedule, camera streams, BMKG weather, map tiles, region codes and icons) belongs to its owners and keeps its own terms; see [Data sources](#data-sources).
