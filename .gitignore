@@ -34,3 +34,12 @@ Thumbs.db
 
 # GTFS download (the extracted files are kept)
 gtfs_raw/*.zip
+
+# Kept on my machine only, not published:
+# notes, the official route-map pictures (personal use only), the reference
+# photos (their credits stay in bus_refs/manifest.csv) and the build caches
+HANDOFF.md
+route_images/
+bus_refs/*.jpg
+cctv_raw/
+weather_raw/

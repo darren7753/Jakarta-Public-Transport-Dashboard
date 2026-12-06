@@ -1,11 +1,13 @@
 // Transjakarta Live: what is selected, and the panels around the map. Uses map.js, buses.js and viewer.js.
-import { map, dark, tilted, inset, pose, turn, setChase, endChase, settle, setTilt, calm, ease, hex2rgb, mapColour, setTheme, buildLines, boundsOf, join, showLines, peek, cameraFor, fit, setInset } from "./map.js";
+import { map, dark, tilted, inset, pose, turn, setChase, endChase, settle, setTilt, calm, ease, hex2rgb, mapColour, setTheme, buildLines, boundsOf, join, showLines, setCams, showCams, peek, cameraFor, fit, setInset } from "./map.js";
 import { LIVE_AGE, fleet, busLayer, headingAt, posAt, ageOf, isLive, lngLatOf, ingest, styleBuses, uploadBuses, redrawBuses, setServerTime, busAt, viewNow, screenOf } from "./buses.js";
 import { MODELS, VEHICLE, vehicleOf } from "./vehicles.js";
 import { ORIGIN, initRoads } from "./road.js";
 import { viewer } from "./viewer.js";
-import { stopKind, glyph } from "./icons.js";
+import { stopKind, glyph, camGlyph } from "./icons.js";
+import { initCams, spotAt, camsAhead, secondsTo, far, soon, player, warm, lead } from "./cctv.js";
 import { initLine, showLine, updateLine, redrawLine, lineWidth, lineInfo, onLineClick, setFull, clock } from "./line.js";
+import { initWeather, routeWarning, bolted, showChips, placeWx } from "./weather.js";
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -16,8 +18,10 @@ const ICON = {
   plus: svg('<path d="M10 4v12M4 10h12"/>'), minus: svg('<path d="M4 10h12"/>'), home: svg('<path d="M3 7V4.500A1.500 1.500 0 0 1 4.500 3H7m6 0h2.500A1.500 1.500 0 0 1 17 4.500V7m0 6v2.500a1.500 1.500 0 0 1-1.500 1.500H13m-6 0H4.500A1.500 1.500 0 0 1 3 15.500V13"/>'),
   route: svg('<circle cx="5" cy="15" r="2"/><circle cx="15" cy="5" r="2"/><path d="M7 15h5.500a2.500 2.500 0 0 0 0-5h-5a2.500 2.500 0 0 1 0-5H13"/>'),
   north: svg('<path d="M10 2.500 13 10H7z" fill="#ff3b30" stroke="none"/><path d="M10 17.500 13 10H7z" fill="currentColor" stroke="none" opacity=".4"/>', 24),
+  info: svg('<circle cx="10" cy="10" r="7.500"/><path d="M10 9v5M10 6.300v.1"/>'),
   opts: svg('<path d="M3 6.500h7m5 0h2M3 13.500h2m5 0h7"/><circle cx="12.500" cy="6.500" r="2"/><circle cx="7.500" cy="13.500" r="2"/>'),
   bus: svg('<path d="M4 14.500V5.500A2 2 0 0 1 6 3.500h8a2 2 0 0 1 2 2v9zM4 10h12M6.500 14.500v2m7-2v2"/>', 20),
+  pin: svg('<path d="M7.500 3h5l-.8 4.600 2.800 2.800H5.500l2.800-2.800zM10 10.400V17"/>', 16),
 };
 const n = x => x.toLocaleString("en-US"), plural = (k, w, ws = w + "s") => `${n(k)} ${k === 1 ? w : ws}`;
 const dash = s => String(s ?? "").replace(/ - /g, " – ");
@@ -39,6 +43,8 @@ let D, routeById = new Map(), types = [], routeImages = {}, network, stopText = 
 let service = null, route = null, bus = null, follow = false;
 let live = null, polled = false, liveCount = 0, liveByRoute = new Map(), liveByType = new Map();
 let hide1 = false, hide2 = false;
+let camOpen = null, camsOn = true, camSel = null;      // camOpen: the camera spot shown in the panel (over whatever was there); camSel: the one ringed on the map
+try { camsOn = localStorage.getItem("tj.cams") !== "0"; } catch (e) {}
 try { hide1 = localStorage.getItem("tj.hideList") === "1"; hide2 = localStorage.getItem("tj.hideImage") === "1"; } catch (e) {}
 let returnCam = null;                                    // where the map was before drilling into a route from a list
 const query = { home: "" };                              // search text, remembered per list
@@ -61,7 +67,7 @@ function listed() {
 
 // ============================== going somewhere ==============================
 function go(next, { cam = null } = {}) {
-  const from = depth();
+  const from = depth(); camOpen = null;
   if (next.route && !route) returnCam = { center: map.getCenter(), zoom: map.getZoom() };
   if ("service" in next) service = next.service;
   const chasing = follow && turning; endChase(false);
@@ -85,6 +91,7 @@ function openBus(id) {
   go({ route: r ? r.id : null, bus: id }, { cam: () => bus === id && map.flyTo({ center: lngLatOf(e), zoom: Math.max(map.getZoom(), nearBus()), ...pose(), duration: 1200, curve: 1.25, easing: ease }) });
 }
 function up(move = true) {
+  if (camOpen != null) { camOpen = null; showView(-1); return; }
   if (bus) { const r = route; go({ route: r }, { cam: () => move && (r ? route === r && !bus && fitRoute() : fitList()) }); }
   else if (route) { const c = returnCam; go({}, { cam: () => move && !route && (c ? map.easeTo({ ...c, ...pose(), duration: 800, easing: ease }) : fitList()) }); }
   else if (service) go({ service: null }, { cam: () => move && !service && !route && fitList() });
@@ -105,8 +112,10 @@ function syncMap() {
       return [...ids].filter(s => D.stops[s]).map(s => [s, ...D.stops[s], stopKind(s, D.stops[s][0], ends.has(s))]);
     } } });
   $("c-route").hidden = !route;
-  styleAll();
+  syncCams(); styleAll();
 }
+const syncCams = () => showCams({ on: camsOn, route, sel: camSel });
+const selCam = sp => { if (camSel !== sp) { camSel = sp; syncCams(); } };
 let hoverBus = null;
 function styleAll() {
   styleBuses(e => {
@@ -127,15 +136,16 @@ function colourBuses() {
 // are kept so their scroll position and search text are still there when you come back.
 let current = null;
 const kept = new Map();
-const viewKey = () => bus ? "bus:" + bus : route ? "route:" + route : listKey();
+const viewKey = () => camOpen != null ? "cam:" + camOpen : bus ? "bus:" + bus : route ? "route:" + route : listKey();
 
 function showView(dir) {
   const key = viewKey(), old = current;
   if (old?.key === key) { old.update(); return; }
   if (old?.scroller) old.top = old.scroller.scrollTop;
-  const v = kept.get(key) || (bus ? busView(bus) : route ? routeView(routeById.get(route)) : listView());
+  if (old) old.leave?.();
+  const v = kept.get(key) || (camOpen != null ? camView(spotAt(camOpen)) : bus ? busView(bus) : route ? routeView(routeById.get(route)) : listView());
   v.key = key;
-  if (!bus && !route) kept.set(key, v);
+  if (!bus && !route && camOpen == null) kept.set(key, v);
   current = v;
   v.el.getAnimations().forEach(a => a.cancel());
   $("side").append(v.el); v.el.inert = false;
@@ -201,7 +211,7 @@ function routeView(r) {
     return `<div class="trip"><b>To ${esc(t.head)}</b>${t.freq.length ? t.freq.map(x => `<p>Every ${hm(x[2])}, ${esc(x[0])}–${esc(x[1])} · ${days}</p>`).join("") : `<p>Departure times not listed · ${days}</p>`}
       ${mins > 0 ? `<p>About ${hm(mins)} end to end</p>` : ""}<details data-trip="${esc(t.id)}"><summary>${plural(t.stops.length, "stop")} ${ICON.chev}</summary></details></div>`;
   }).join("");
-  const v = shell(service || (query.home ? "Search results" : "All services"), `<h1></h1><div class="acts"><button class="pill" type="button" data-act="image"></button></div>`,
+  const v = shell(service || (query.home ? "Search results" : "All services"), `<h1></h1><div class="warn wxline" hidden></div><div class="acts"><button class="pill" type="button" data-act="image"></button></div>`,
     `<h2>Live now</h2><div class="group live"></div><h2>Schedule</h2><div class="group">${trips}</div>`);
   v.el.addEventListener("toggle", e => {                 // build a stop list only when it is opened
     const d = e.target; if (d.open && !d.querySelector("ol")) d.insertAdjacentHTML("beforeend", stopList(r.trips.find(t => t.id === d.dataset.trip), r.color));
@@ -209,6 +219,7 @@ function routeView(r) {
   v.update = () => {
     const rows = [...fleet.values()].filter(e => e.b.route === r.id && isLive(e.b)).sort((a, b) => (a.b.head || "").localeCompare(b.b.head || "") || a.b.id.localeCompare(b.b.id));
     put(v.$("h1"), `${badge(r)} <b>${esc(dash(r.long))}.</b> ${rows.length ? plural(rows.length, "bus", "buses") + " live." : "No live bus right now."}`);
+    const wx = routeWarning(r), wl = v.$(".wxline"); wl.hidden = !wx; wl.dataset.sev = wx?.sev || ""; put(wl, bolted(wx));      // a BMKG weather warning on this route
     const box = v.$(".live"), some = v.all || rows.length <= FEW + 1 ? rows : rows.slice(0, FEW);
     if (!rows.length) put(box, `<div class="empty">Buses appear here as soon as they start reporting.</div>`);
     else {
@@ -228,9 +239,13 @@ function routeView(r) {
 function busView(id) {
   const r = routeOfBus();
   const v = shell(r ? "Route " + r.short : "All services", `<h1></h1><p class="quiet" hidden></p><div class="acts"><button class="pill" type="button" data-act="follow"></button>${r ? `<button class="pill" type="button" data-act="image"></button>` : ""}</div>`,
-    `<h2>Details</h2><div class="group info"></div>`);
+    `<div class="ride"></div><div class="camgap" hidden></div><h2 class="camnext" hidden>Next cameras <span></span></h2><div class="group camlist" hidden></div><h2>Details</h2><div class="group info"></div>`);
+  v.cam = camCard(true); v.$(".ride").append(v.cam.el);
+  v.ride = { cur: null, pinned: false, passedAt: 0 };
+  v.leave = () => { player.stop(); selCam(null); };
   v.update = () => {
     const e = fleet.get(id), b = e.b, age = ageOf(b), on = age <= LIVE_AGE;
+    ride(v, e, on);
     put(v.$("h1"), `${r ? badge(r) : ""} <b class="id">${esc(b.id)}.</b> ${on ? "To " + esc(b.head || "an unlisted stop") + "." : "No longer reporting."}`);
     v.$(".quiet").hidden = on; if (!on) put(v.$(".quiet"), `Quiet for ${ago(age)}. Buses are hidden from the map after ${QUIET} without a report.`);
     // The stops ahead, with their times, are on the live diagram; only when it isn't on screen does the next one show here
@@ -247,9 +262,100 @@ function busView(id) {
   return v;
 }
 
+// ============================== traffic cameras in the panel ==============================
+// The card: the video, its name and a line under it, the views of the spot (some junctions have 2 to 7) and, for a bus, a pin.
+function camCard(pin) {
+  const el = document.createElement("div"); el.className = "camcard";
+  el.innerHTML = `<div class="vid"><video class="on" muted playsinline disablepictureinpicture></video><video muted playsinline disablepictureinpicture></video><span class="live"></span><div class="vfoot"><b></b><small></small></div><p class="msg" hidden></p></div>
+    <div class="under"><div class="seg views"></div>${pin ? `<button class="round pin" type="button" data-act="pin" aria-pressed="false" title="Keep this camera">${ICON.pin}</button>` : ""}</div>`;
+  const q = s => el.querySelector(s), [v1, v2] = el.querySelectorAll("video");
+  const c = { el, spot: null, view: 0,
+    show(sp, view, name, sub) {
+      c.spot = sp; c.view = view;
+      put(q(".views"), sp.v.length > 1 ? sp.v.map((_, k) => `<button type="button" data-view="${k}" class="${k === view ? "on" : ""}" aria-pressed="${k === view}">View ${k + 1}</button>`).join("") : "");
+      q(".views").hidden = sp.v.length < 2;
+      put(q(".vfoot b"), esc(name)); put(q(".vfoot small"), esc(sub));
+      player.bind(v1, v2); if (!document.hidden && !hide1) player.play(sp.v[view]);
+      c.paint();
+    },
+    paint() {
+      const st = player.cam === c.spot?.v[c.view] ? player.state : "loading", lag = player.lag();
+      put(q(".live"), st === "playing" ? `LIVE <em>· ${lag == null ? "a few seconds" : Math.max(5, Math.round(lag / 5) * 5) + " s"} behind</em>` : st === "error" ? "OFFLINE" : st === "switching" ? "Loading next camera" : "Loading");
+      q(".live").className = "live " + st; q(".vid").classList.toggle("frozen", st === "switching");
+      q(".msg").hidden = st !== "error"; q(".msg").textContent = "This camera isn't sending video right now.";
+    },
+  };
+  return c;
+}
+player.onchange = () => current?.cam?.paint();
+const GAP = 3000;                                        // metres: further than this, the card waits instead of showing a camera the bus won't reach for a while
+const HOLD = 10;                                         // seconds the card stays on a passed camera, on top of the video's own delay
+const samePass = (a, b) => a && b && a.spot === b.spot && Math.abs(a.d - b.d) < 400;      // by distance ahead, not place on the road: a bus can switch roads (see roadOf)
+// The camera the bus is driving towards. When the bus has passed it, the card waits until the (late) video should have shown it, then moves on.
+function ride(v, e, on) {
+  const R = v.ride, list = on ? camsAhead(e) : null, now = performance.now(), box = v.$(".ride"), gap = v.$(".camgap"), head = v.$(".camnext"), rows = v.$(".camlist");
+  if (!list) {                                           // quiet, or nowhere near any road of its route: say so rather than leave a hole
+    box.hidden = head.hidden = rows.hidden = true; gap.hidden = !on; if (player.cam) player.stop(); selCam(null);
+    put(gap, `${camGlyph(26)}<b>No camera for now</b>This bus is away from its route's roads, so it is not clear which camera it will pass.`); return;
+  }
+  const lag = player.lag() ?? 30, hold = (lag + HOLD) * 1000, ahead = list.find(p => p.d > -15);
+  let cur = R.cur && list.find(p => samePass(p, R.cur));
+  if (cur && cur.d <= -15) R.passedAt ||= now;
+  if (!R.pinned) {
+    if (cur && cur.d <= -15 && now - R.passedAt > hold) cur = null;
+    else if (cur && cur.d > 0 && ahead && !samePass(ahead, cur)) cur = null;      // the bus jumped past it, or a nearer one is ahead
+    if (!cur) cur = ahead || null;
+  }
+  if (!samePass(cur, R.cur)) { R.view = 0; R.passedAt = cur && cur.d <= -15 ? now : 0; }
+  R.cur = cur;
+  const waiting = !cur || (!R.pinned && cur.d > GAP);
+  box.hidden = waiting; gap.hidden = !waiting;
+  if (waiting) {
+    if (player.cam) player.stop(); selCam(null);
+    put(gap, !list.length ? `${camGlyph(26)}<b>No traffic cameras on this trip</b>` : !cur ? `${camGlyph(26)}<b>No more cameras on this trip</b>` :
+      `${camGlyph(26)}<b>No camera for ${far(cur.d)}</b>Next: ${esc(cur.spot.n)}, ${soon(secondsTo(e, cur.d))}<button class="pill" type="button" data-act="camwatch">Watch now</button>`);
+  } else {
+    let sub;
+    if (cur.d > 30) sub = `in ${far(cur.d)} · ${soon(secondsTo(e, cur.d))}`;
+    else if (cur.d > -15) sub = "Bus is passing now";
+    else if (now - R.passedAt < hold) { const left = (R.passedAt + lag * 1000 - now) / 1000; sub = left > 3 ? `Bus should appear in ~${Math.ceil(left / 5) * 5} s` : "Bus should be on screen now"; }
+    else sub = `Bus passed here, ${far(-cur.d)} back`;
+    if (!R.pinned && cur.d <= -15) {                     // the switch is coming: load the next camera out of sight, just as early as its source needs
+      const nx = list.find(p => p.d > -15 && !samePass(p, cur)), id = nx?.spot.v[0];
+      if (nx && nx.d <= GAP && R.passedAt + hold - now < lead(id) * 1000 && !document.hidden && !hide1) player.prepare(id);
+    }
+    v.cam.show(cur.spot, Math.min(R.view, cur.spot.v.length - 1), cur.spot.n, sub);
+    const pin = v.$(".pin"); pin.classList.toggle("on", R.pinned); pin.setAttribute("aria-pressed", R.pinned); pin.title = R.pinned ? "Follow the bus again" : "Keep this camera";
+    selCam(cur.spot);
+  }
+  const next = list.filter(p => p.d > Math.max(-15, cur ? cur.d : -15) && !samePass(p, cur));
+  head.hidden = rows.hidden = !next.length;
+  put(head.querySelector("span"), next.length > 3 ? `· ${next.length} on the way` : "");
+  put(rows, next.slice(0, 3).map(p => `<button class="camrow" type="button" data-spot="${p.spot.i}" data-s="${p.s.toFixed(1)}">${camGlyph(18)}<span>${esc(p.spot.n)}</span><time>${far(p.d)} · ${soon(secondsTo(e, p.d))}</time></button>`).join(""));
+}
+function camView(sp) {
+  const back = bus || (route ? "Route " + routeById.get(route).short : service || (query.home ? "Search results" : "All services"));
+  const rs = sp.r.map(id => routeById.get(id)).filter(Boolean).sort(byShort);
+  const v = shell(back, `<h1></h1>`, `<div class="ride"></div><h2>Routes past this camera <span>${rs.length}</span></h2><div class="group">${rs.map(r => routeRow(r)).join("")}</div>
+    <p class="note">Video from ${esc(sp.src || "the city's cameras")}, through cctvnusantara.com. It runs about half a minute behind real time.</p>`);
+  v.cam = camCard(false); v.$(".ride").append(v.cam.el); v.view = 0;
+  v.leave = () => { player.stop(); selCam(null); };
+  v.update = () => {
+    put(v.$("h1"), `<b>${esc(sp.n)}.</b> Traffic camera${sp.v.length > 1 ? `, ${sp.v.length} views` : ""}.`);
+    v.cam.show(sp, v.view, sp.n, sp.src || ""); selCam(sp);
+  };
+  return v;
+}
+function openCam(i) { if (camOpen === i) return; camOpen = i; peek(null); showView(1); }
+document.addEventListener("visibilitychange", () => player.pause(document.hidden || hide1));
+
 $("side").addEventListener("click", e => {
   const b = e.target.closest("button"); if (!b) return;
   const d = b.dataset;
+  if (d.view && current.cam) { const k = +d.view; current.ride ? current.ride.view = k : current.view = k; current.update(); return; }
+  if (d.spot && current.ride) { const R = current.ride, p = camsAhead(fleet.get(bus))?.find(x => x.spot.i === +d.spot && Math.abs(x.s - +d.s) < 1); if (p) { R.cur = p; R.pinned = true; R.view = 0; R.passedAt = 0; current.update(); } return; }
+  if (d.act === "pin" && current.ride) { current.ride.pinned = !current.ride.pinned; current.update(); return; }
+  if (d.act === "camwatch" && current.ride) { current.ride.pinned = true; current.update(); return; }
   if (d.service) openService(d.service);
   else if (d.route) openRoute(d.route, true);
   else if (d.bus) openBus(d.bus);
@@ -284,9 +390,10 @@ function layout(move = true) {
   const st = document.documentElement.style;
   st.setProperty("--in-l", next.left + "px"); st.setProperty("--in-r", next.right + "px"); st.setProperty("--in-b", next.bottom + "px");
   setInset(next, move);
+  placeWx();
 }
 const save = (k, v) => { try { localStorage.setItem(k, v ? "1" : "0"); } catch (e) {} };
-function setHide1(v) { hide1 = v; save("tj.hideList", v); pillText(); layout(); (v ? $("show1") : current.$("button")).focus({ preventScroll: true }); }
+function setHide1(v) { hide1 = v; save("tj.hideList", v); player.pause(v || document.hidden); pillText(); layout(); (v ? $("show1") : current.$("button")).focus({ preventScroll: true }); }
 function setHide2(v) { hide2 = v; save("tj.hideImage", v); layout(); current.update(); }
 function pillText() {
   const r = route && routeById.get(route);
@@ -343,6 +450,7 @@ function paintFollow() {
   $("followbar").classList.toggle("on", follow); $("followbar").inert = !follow;
   $("followbar").querySelectorAll("button").forEach(b => { const on = (b.dataset.v === "turn") === turning; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); });
   $("c-north").hidden = !tilted && !(follow && turning);
+  placeWx();
 }
 function setFollow(v, ease2 = true) {
   const was = follow && turning; if (v && !follow) turning = preferred; follow = v; cam = null; zoomTo = null;
@@ -389,6 +497,7 @@ function lineAt(p, r = 5) {
   const hit = map.queryRenderedFeatures([[p.x - r, p.y - r], [p.x + r, p.y + r]], { layers: ["sel", "routes"] })[0];
   return hit && hit.properties;
 }
+function camAt(p) { const r = 7, f = map.getSource("cams") && map.queryRenderedFeatures([[p.x - r, p.y - r], [p.x + r, p.y + r]], { layers: ["cam-sel", "cam-icons"] })[0]; return f ? spotAt(f.properties.i) : null; }
 function stopAt(p) { const r = 6, f = map.getSource("stops") && map.queryRenderedFeatures([[p.x - r, p.y - r], [p.x + r, p.y + r]], { layers: ["stop-icons", "stop-ends"] })[0]; return f && f.properties; }
 // Text colour on a route's own colour: the official one, unless it is too faint for small text (white on the light greens is).
 const lum = hex => { const [r, g, b] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255).map(c => c <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4); return .2126 * r + .7152 * g + .0722 * b; };
@@ -411,6 +520,9 @@ const TIP_ROUTES = 6;      // badges shown on a stop before "+n"
 const stopTip = s => { const rs = routesAt.get(s.id) || [];
   return band(null, `${glyph(s.kind, 16)}<span>${{ terminal: "Terminus", station: "BRT station", stop: "Bus stop" }[s.kind]}</span>`) +
     tipBody(null, `<b>${esc(s.name)}</b>${rs.length ? `<span class="routes">${rs.slice(0, TIP_ROUTES).map(badge).join("")}${rs.length > TIP_ROUTES ? `<small>+${rs.length - TIP_ROUTES}</small>` : ""}</span>` : ""}`); };
+const camTip = sp => { const rs = sp.r.map(id => routeById.get(id)).filter(Boolean).sort(byShort);
+  return band(null, `${camGlyph(16)}<span>Traffic camera${sp.v.length > 1 ? ` · ${sp.v.length} views` : ""}</span>`) +
+    tipBody(null, `<b>${esc(sp.n)}</b><small>${esc(sp.src)}</small>${rs.length ? `<span class="routes">${rs.slice(0, TIP_ROUTES).map(badge).join("")}${rs.length > TIP_ROUTES ? `<small>+${rs.length - TIP_ROUTES}</small>` : ""}</span>` : ""}`); };
 function hover() {
   hoverRaf = 0;
   let key = "", html = "", rid = null, hb = null;
@@ -418,8 +530,9 @@ function hover() {
     const id = busAt(pt);
     if (id) { hb = id; key = "b" + id; html = busTip(fleet.get(id)); }
     else {
-      const s = stopAt(pt), l = !s && lineAt(pt);
+      const s = stopAt(pt), c = !s && camAt(pt), l = !s && !c && lineAt(pt);
       if (s) { key = "s" + s.id; html = stopTip(s); }
+      else if (c) { key = "c" + c.i; html = camTip(c); }
       else if (l) { rid = l.rid; key = "l" + l.rid; html = lineTip(routeById.get(l.rid)); }
     }
   }
@@ -441,13 +554,16 @@ map.on("movestart", queueHover);
 map.on("click", e => {
   const id = busAt(e.point);
   if (id) { id === bus ? up(false) : openBus(id); return; }
+  const c = !stopAt(e.point) && camAt(e.point);
+  if (c) { openCam(c.i); return; }
+  if (camOpen != null && !lineAt(e.point)) { up(false); return; }
   const l = lineAt(e.point);
   if (l) { if (l.rid !== route || bus) openRoute(l.rid, false); return; }
   if (!stopAt(e.point) && route) up(false);              // empty map: one level up, without moving the map
 });
 
 // ============================== controls ==============================
-[["c-route", "route"], ["c-home", "home"], ["c-in", "plus"], ["c-out", "minus"], ["c-opts", "opts"], ["hide2", "close"], ["imgzoomin", "plus"], ["imgzoomout", "minus"]].forEach(([id, k]) => $(id).innerHTML = ICON[k]);
+[["c-route", "route"], ["c-home", "home"], ["c-in", "plus"], ["c-out", "minus"], ["c-opts", "opts"], ["c-src", "info"], ["hide2", "close"], ["imgzoomin", "plus"], ["imgzoomout", "minus"]].forEach(([id, k]) => $(id).innerHTML = ICON[k]);
 const zoomBy = d => { zoomTo = Math.min(18, Math.max(map.getMinZoom(), (zoomTo ?? map.getZoom()) + d)); if (follow) return;      // the follow camera zooms by itself
   map.easeTo({ ...pose(), zoom: zoomTo, duration: 420, easing: ease }); };
 map.on("moveend", () => { if (!follow) zoomTo = null; });
@@ -473,20 +589,28 @@ north.onpointermove = e => {
 };
 north.onpointerup = north.onpointercancel = () => { setTimeout(() => grab = null); };
 north.onclick = () => { if (grab?.moved) return; holdMap(); tilted ? turn(0, map.getPitch(), 600) : map.easeTo({ ...pose(), duration: 600, easing: ease }); };
-const opts = v => { $("opts").classList.toggle("on", v); $("opts").inert = !v; $("c-opts").setAttribute("aria-expanded", v); };
-opts(false);
-$("c-opts").onclick = () => opts(!$("opts").classList.contains("on"));
-document.addEventListener("pointerdown", e => { if (!e.target.closest("#opts, #c-opts")) opts(false); });
+// Map options and Sources: two cards that open from the buttons at the bottom right, one at a time
+const card = (id, btn) => v => { $(id).classList.toggle("on", v); $(id).inert = !v; $(btn).setAttribute("aria-expanded", v); };
+const opts = card("opts", "c-opts"), srcs = card("srcs", "c-src");
+opts(false); srcs(false);
+$("c-opts").onclick = () => { srcs(false); opts(!$("opts").classList.contains("on")); };
+$("c-src").onclick = () => { opts(false); srcs(!$("srcs").classList.contains("on")); };
+document.addEventListener("pointerdown", e => { if (!e.target.closest("#opts, #c-opts")) opts(false); if (!e.target.closest("#srcs, #c-src")) srcs(false); });
 const paintTheme = () => $("theme").querySelectorAll("button").forEach(b => { b.classList.toggle("on", (b.dataset.v === "dark") === dark); b.setAttribute("aria-pressed", (b.dataset.v === "dark") === dark); });
 $("theme").onclick = e => { const b = e.target.closest("button"); if (!b) return; setTheme(b.dataset.v === "dark"); paintTheme(); colourBuses(); uploadBuses(); redrawLine(); };
 paintTheme();
 $("showlive").onchange = e => { busLayer.show = e.target.checked; redrawBuses(); };
 $("allstops").onchange = () => D && syncMap();
+$("showcams").checked = camsOn;
+try { $("showwx").checked = localStorage.getItem("tj.wxChips") !== "0"; } catch (e) {}
+$("showwx").onchange = e => showChips(e.target.checked);
+$("showcams").onchange = e => { camsOn = e.target.checked; try { localStorage.setItem("tj.cams", camsOn ? "1" : "0"); } catch (err) {} syncCams(); };
 document.addEventListener("keydown", e => {
   const typing = e.target.matches("input[type=search]");
   if (e.key === "/" && !typing && D && !route && !hide1) { e.preventDefault(); current.$("input").focus(); }
   if (e.key !== "Escape" || !D) return;
   if ($("opts").classList.contains("on")) opts(false);
+  else if ($("srcs").classList.contains("on")) srcs(false);
   else if (!(typing && e.target.value)) up();            // Esc in a search field first clears it (the browser does that)
 });
 addEventListener("resize", () => layout(false));
@@ -516,8 +640,8 @@ async function poll() {
 }
 
 // ============================== start ==============================
-Promise.all([fetch("data.json").then(r => r.json()), fetch("route_images.json").then(r => r.ok ? r.json() : {}).catch(() => ({}))]).then(([d, imgs]) => {
-  D = d; routeImages = imgs; initRoads(d); initLine(d);
+Promise.all([fetch("data.json").then(r => r.json()), fetch("route_images.json").then(r => r.ok ? r.json() : {}).catch(() => ({})), fetch("cctv.json").then(r => r.ok ? r.json() : null).catch(() => null)]).then(([d, imgs, cams]) => {
+  D = d; routeImages = imgs; initRoads(d); initLine(d); setCams(initCams(cams));
   routeById = new Map(D.routes.map(r => [r.id, r]));
   D.routes.forEach(r => stopText.set(r.id, [...new Set(r.trips.flatMap(t => t.stops.map(s => D.stops[s]?.[0] || "")))]));
   D.routes.forEach(r => new Set(r.trips.flatMap(t => t.stops)).forEach(s => routesAt.has(s) ? routesAt.get(s).push(r) : routesAt.set(s, [r])));
@@ -534,7 +658,9 @@ Promise.all([fetch("data.json").then(r => r.json()), fetch("route_images.json").
   map.setMaxBounds([[network[0] - w, network[1] - h], [network[2] + w, network[3] + h]]);
   syncMap(); showView(1);
   poll();
+  initWeather(D, { onChange: () => current?.update(), state: () => ({ follow, hide1 }) });
+  setTimeout(warm, 3000);                                // fetch the video player early, so the first camera only waits for its video
 }).catch(e => { console.error(e); $("side").innerHTML = `<div class="view"><div class="head" style="padding-top:28px"><h1><b>Transjakarta.</b> The route data could not be loaded.</h1><div class="warn">Open this page through the server: uv run live_server.py</div></div></div>`; });
 
 // For poking around in the browser console (and for tests)
-window.tj = { lineInfo, headingAt, posAt, map, setTilt, fleet, openRoute, openBus, setHide2, lngLatOf, viewNow, screenOf, get state() { return { service, route, bus, follow, turning, hide1, hide2, inset, view: current, liveByRoute }; } };
+window.tj = { player, camsAhead, openCam, lineInfo, headingAt, posAt, map, setTilt, fleet, openRoute, openBus, setHide2, lngLatOf, viewNow, screenOf, get state() { return { service, route, bus, camOpen, follow, turning, hide1, hide2, inset, view: current, liveByRoute }; } };
