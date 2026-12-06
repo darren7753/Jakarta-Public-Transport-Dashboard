@@ -23,3 +23,20 @@ export async function addStopImages(map) {
   }
   await Promise.all(jobs);
 }
+
+// A traffic camera: our own drawing on the same 24 x 24 grid. On the map it is a round white tile like the stop signs;
+// "cam-on" (blue ring) marks the camera the selected bus is showing.
+export const CAM_GLYPH = '<g transform="translate(2.4 2.4)"><path d="M3 6.5 14 3l2 5.5L5 12z" fill="currentColor"/><path d="m14.6 4.8 3-1 1 3-3 1z" fill="currentColor"/>' +
+  '<path d="m8.5 10.6 1 2.9V17H4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></g>';
+export const camGlyph = (size = 20) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" style="fill:none;stroke:none" aria-hidden="true">${CAM_GLYPH}</svg>`;
+export async function addCamImages(map) {
+  const jobs = [];
+  for (const theme of ["light", "dark"]) for (const on of [false, true]) {
+    const d = theme === "dark", ink = on ? (d ? "#0a84ff" : "#007aff") : d ? "#f5f5f7" : "#1d1d1f", paper = d ? "#2a2a2d" : "#ffffff";
+    const im = new Image(84, 84);
+    im.src = "data:image/svg+xml," + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="84" height="84" viewBox="0 0 28 28" color="${ink}">
+      <circle cx="14" cy="14" r="${on ? 12 : 12.5}" fill="${paper}" stroke="${ink}" stroke-width="${on ? 2.6 : 1.5}"/><g transform="translate(5 5) scale(.75)">${CAM_GLYPH}</g></svg>`);
+    jobs.push(im.decode().then(() => { const n = `cam${on ? "-on" : ""}-${theme}`; if (!map.hasImage(n)) map.addImage(n, im, { pixelRatio: 3 }); }));
+  }
+  await Promise.all(jobs);
+}

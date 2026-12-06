@@ -5,6 +5,8 @@ export const X = lon => (lon - 106.8) * 110600, Y = lat => (lat + 6.2) * 110900;
 export const ORIGIN = [mercX(106.83), mercY(-6.2)];      // map positions are stored relative to Jakarta so 32-bit floats stay exact
 let D, trips = new Map();
 export const initRoads = data => { D = data; trips = new Map(D.routes.flatMap(r => r.trips.map(t => [t.id, t]))); };
+export const tripOf = id => trips.get(id);
+export const routeTrips = rid => D.routes.find(r => r.id === rid)?.trips || [];
 export const at = id => { const s = D.stops[id]; return s ? [X(s[2]), Y(s[1])] : null; };
 export const dist = (a, b) => a && b ? Math.hypot(a[0] - b[0], a[1] - b[1]) : Infinity;
 

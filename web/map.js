@@ -1,17 +1,17 @@
 // The map itself: a MapLibre (WebGL) vector map, our own minimal basemap style, the route lines and stops, and the camera.
 // Needs vendor/maplibre-gl.js on the page. Knows nothing about the panels; app.js tells it what to show.
 
-import { addStopImages } from "./icons.js";
+import { addStopImages, addCamImages } from "./icons.js";
 
 // ============================== basemap style ==============================
 // One small style, two palettes. Switching theme only changes colours, so it cross-fades instead of reloading the map.
 const PALETTE = {
   light: { land: "#f2f2f5", park: "#e6eee4", water: "#cfdfee", building: "#e8e8ec", tower: "#fbfbfd", minor: "#ffffff", major: "#ffffff", motorway: "#dddde3",
            rail: "#dcdce1", border: "#b9b9c0", text: "#6e6e73", strong: "#1d1d1f", road: "#8a8a90", halo: "rgba(255,255,255,.9)",
-           casing: "#ffffff" },
+           casing: "#ffffff", wx: "#ff9500", wxEdge: "#e07800", wxMinor: "#ffcc00", wxMinorEdge: "#b38f00", wxSevere: "#ff3b30", wxSevereEdge: "#d70015" },
   dark:  { land: "#1d1d1f", park: "#1f2721", water: "#11161d", building: "#262629", tower: "#3a3a3f", minor: "#2a2a2d", major: "#333337", motorway: "#3d3d42",
            rail: "#303034", border: "#55555b", text: "#98989d", strong: "#f5f5f7", road: "#7d7d83", halo: "rgba(20,20,22,.9)",
-           casing: "#0c0c0d" },
+           casing: "#0c0c0d", wx: "#ff9f0a", wxEdge: "#ff9f0a", wxMinor: "#ffd60a", wxMinorEdge: "#ffd60a", wxSevere: "#ff453a", wxSevereEdge: "#ff453a" },
 };
 const byZoom = (...s) => ["interpolate", ["exponential", 1.4], ["zoom"], ...s];
 const NAME = ["coalesce", ["get", "name:latin"], ["get", "name"]];
@@ -73,7 +73,9 @@ const lineColour = () => ["get", dark ? "cd" : "cl"];
 const lineW = (k, add = 0) => ["interpolate", ["linear"], ["zoom"], 8, .9 * k + add, 11, 1.7 * k + add, 14, 3.4 * k + add, 17, 5.5 * k + add];
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
 
+const bySev = (minor, moderate, severe) => ["match", ["get", "sev"], "Minor", minor, ["Severe", "Extreme"], severe, moderate];
 const stopImage = () => ["concat", ["get", "kind"], dark ? "-dark" : "-light"];
+const camImage = on => `cam${on ? "-on" : ""}-${dark ? "dark" : "light"}`;
 function fullStyle() {
   const c = PALETTE[dark ? "dark" : "light"], b = baseLayers(c), line = (id, source, paint) => ({ id, type: "line", source, layout: round, paint });
   return {
@@ -84,10 +86,16 @@ function fullStyle() {
       [T]: { type: "vector", url: "https://tiles.openfreemap.org/planet" },
       routes: { type: "geojson", data: EMPTY, tolerance: .5 },
       peek: { type: "geojson", data: EMPTY }, sel: { type: "geojson", data: EMPTY }, trip: { type: "geojson", data: EMPTY },
-      stops: { type: "geojson", data: EMPTY },
+      stops: { type: "geojson", data: EMPTY }, cams: { type: "geojson", data: EMPTY }, camsel: { type: "geojson", data: EMPTY },
+      wx: { type: "geojson", data: EMPTY },
     },
     layers: [
       ...b.below,
+      // BMKG weather warnings (weather.js): a light wash with a dashed edge, under the route lines, coloured by BMKG's severity
+      // (yellow Minor, orange Moderate, red Severe/Extreme). The warning the banner shows has a solid edge.
+      { id: "wx-fill", type: "fill", source: "wx", paint: { "fill-color": bySev(c.wxMinor, c.wx, c.wxSevere), "fill-opacity": ["case", ["get", "on"], .19, .13] } },
+      { id: "wx-edge", type: "line", source: "wx", filter: ["!", ["get", "on"]], layout: round, paint: { "line-color": bySev(c.wxMinorEdge, c.wxEdge, c.wxSevereEdge), "line-width": byZoom(8, 1, 14, 2.2), "line-opacity": .8, "line-dasharray": [2, 1.6] } },
+      { id: "wx-edge-on", type: "line", source: "wx", filter: ["get", "on"], layout: round, paint: { "line-color": bySev(c.wxMinorEdge, c.wxEdge, c.wxSevereEdge), "line-width": byZoom(8, 1.8, 14, 3.2), "line-opacity": .9 } },
       line("routes", "routes", { "line-color": lineColour(), "line-width": lineW(1), "line-opacity": .62 }),
       line("trip", "trip", { "line-color": lineColour(), "line-width": lineW(1.6, 11), "line-opacity": .2 }),
       line("sel-case", "sel", { "line-color": c.casing, "line-width": lineW(1.6, 4) }),
@@ -99,6 +107,11 @@ function fullStyle() {
         paint: { "fill-extrusion-color": c.tower, "fill-extrusion-opacity": tilted ? TOWER : 0, "fill-extrusion-base": ["interpolate", ["linear"], ["zoom"], 14, 0, 15, ["coalesce", ["get", "render_min_height"], 0]],
           "fill-extrusion-height": ["interpolate", ["linear"], ["zoom"], 14, 0, 15, ["coalesce", ["get", "render_height"], 5]] } },
       ...b.above,
+      // Traffic cameras (cctv.js): under the stop signs, so a stop always wins where they meet. All of them from zoom 13; the focused route's from 11.5.
+      { id: "cam-icons", type: "symbol", source: "cams", minzoom: 13,
+        layout: { "icon-image": camImage(false), "icon-size": ["interpolate", ["linear"], ["zoom"], 11.5, .36, 14, .56, 17, .86], "icon-allow-overlap": true, "icon-ignore-placement": true } },
+      { id: "cam-sel", type: "symbol", source: "camsel",
+        layout: { "icon-image": camImage(true), "icon-size": ["interpolate", ["linear"], ["zoom"], 11.5, .5, 14, .7, 17, 1], "icon-allow-overlap": true, "icon-ignore-placement": true } },
       // A stop is always its sign (roadside stop, BRT station, terminal), small when far out
       { id: "stop-icons", type: "symbol", source: "stops", filter: ["!=", ["get", "kind"], "terminal"],
         layout: { "icon-image": stopImage(), "icon-size": ["interpolate", ["linear"], ["zoom"], 9, .36, 13, .5, 14.5, .72, 17, 1], "icon-allow-overlap": true, "icon-ignore-placement": true } },
@@ -116,8 +129,8 @@ const map = new maplibregl.Map({
   dragRotate: false, touchPitch: false, renderWorldCopies: false, fadeDuration: 200,
   pixelRatio: Math.min(devicePixelRatio || 1, 2), attributionControl: false,
 });
-map.addControl(new maplibregl.AttributionControl({ compact: true }), "bottom-left");
-const styleReady = new Promise(r => map.once("style.load", r)).then(() => addStopImages(map));
+// No MapLibre credits line (owner's choice): only "© OpenStreetMap" stays on the map (#osm in index.html); every source is in the Sources card.
+const styleReady = new Promise(r => map.once("style.load", r)).then(() => Promise.all([addStopImages(map), addCamImages(map)]));
 
 function setTheme(d) {
   dark = d;
@@ -125,7 +138,8 @@ function setTheme(d) {
   try { localStorage.setItem("tj.theme", d ? "dark" : "light"); } catch (e) {}
   styleReady.then(() => fullStyle().layers.forEach(l => Object.entries(l.paint || {}).forEach(([k, v]) => {
     if (k.endsWith("color")) map.setPaintProperty(l.id, k, v);
-  }))).then(() => ["stop-icons", "stop-ends"].forEach(l => map.setLayoutProperty(l, "icon-image", stopImage())));
+  }))).then(() => { ["stop-icons", "stop-ends"].forEach(l => map.setLayoutProperty(l, "icon-image", stopImage()));
+    map.setLayoutProperty("cam-icons", "icon-image", camImage(false)); map.setLayoutProperty("cam-sel", "icon-image", camImage(true)); });
 }
 
 // ============================== route lines + stops ==============================
@@ -171,6 +185,18 @@ function showLines({ visible, all, selected, trip, stops }) {
       ({ type: "Feature", properties: { id, name, kind }, geometry: { type: "Point", coordinates: [lon, lat] } }))));
   });
 }
+// Traffic cameras. `r` is ",1,6B,2A," so one route's cameras can be picked with a plain text match.
+function setCams(spots) {
+  styleReady.then(() => map.getSource("cams").setData(fc(spots.map((s, i) => ({ type: "Feature", properties: { i, r: "," + s.r.join(",") + "," }, geometry: { type: "Point", coordinates: [s.p[1], s.p[0]] } })))));
+}
+function showCams({ on, route, sel }) {                  // sel: the spot the selected bus (or the camera panel) is showing
+  styleReady.then(() => {
+    if (changed("camOn", on)) map.setLayoutProperty("cam-icons", "visibility", on ? "visible" : "none");
+    if (changed("camRoute", route)) { map.setFilter("cam-icons", route ? ["in", "," + route + ",", ["get", "r"]] : null); map.setLayerZoomRange("cam-icons", route ? 11.5 : 13, 24); }
+    if (changed("camSel", sel)) map.getSource("camsel").setData(fc(sel ? [{ type: "Feature", properties: { i: sel.i }, geometry: { type: "Point", coordinates: [sel.p[1], sel.p[0]] } }] : []));
+  });
+}
+function setWarnings(features) { styleReady.then(() => map.getSource("wx").setData(fc(features))); }
 function peek(rid) {                                     // highlight one route while the pointer is on it
   if (!changed("peek", rid)) return;
   styleReady.then(() => map.getSource("peek").setData(fc(rid && rid !== shown.sel ? linesOf.get(rid) || [] : [])));
@@ -251,4 +277,4 @@ function setInset(next, move = true) {
   if (!same && move) map.easeTo({ ...pose(), duration: 500, easing: ease });
 }
 
-export { map, dark, tilted, inset, pose, turn, setChase, endChase, settle, setTilt, lens, through, calm, ease, mercX, mercY, hex2rgb, mapColour, setTheme, buildLines, boundsOf, join, showLines, peek, cameraFor, fit, setInset };
+export { map, dark, tilted, inset, pose, turn, setChase, endChase, settle, setTilt, lens, through, calm, ease, mercX, mercY, hex2rgb, mapColour, setTheme, buildLines, boundsOf, join, showLines, setCams, showCams, setWarnings, peek, cameraFor, fit, setInset };

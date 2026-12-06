@@ -15,7 +15,9 @@
   <div id="map"></div>
   <div id="halo"><i></i></div>
   <canvas id="buses"></canvas>
+  <div id="wxchips" aria-label="Weather forecast"></div>
   <div id="tip" role="status"></div>
+  <a id="osm" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap</a>
 </div>
 
 <aside id="side" class="panel" aria-label="Routes and buses"></aside>
@@ -36,6 +38,10 @@
   </div>
 </section>
 
+<div id="wxbar" class="panel" role="status" hidden></div>
+<div id="wxtime" class="panel seg" role="group" aria-label="Weather forecast time" hidden></div>
+<div id="wxpop" role="dialog" aria-label="Weather for this area" hidden></div>
+
 <div id="followbar" class="panel" role="group" aria-label="While following the bus"><div class="seg"><button type="button" data-v="turn" title="The map turns so the bus always heads up">Turn with bus</button><button type="button" data-v="fixed" title="The map does not turn; the bus stays in the centre">Fixed map</button></div></div>
 
 <div id="controls">
@@ -43,11 +49,30 @@
   <div class="ctl"><button id="c-3d" type="button">3D</button><button id="c-north" type="button" hidden aria-label="Compass: click to face north" title="Drag to turn the map, click to face north"></button></div>
   <div class="ctl"><button id="c-in" type="button" aria-label="Zoom in" title="Zoom in"></button><button id="c-out" type="button" aria-label="Zoom out" title="Zoom out"></button></div>
   <div class="ctl"><button id="c-opts" type="button" aria-label="Map options" title="Map options" aria-expanded="false" aria-controls="opts"></button></div>
+  <div class="ctl"><button id="c-src" type="button" aria-label="Sources" title="Sources" aria-expanded="false" aria-controls="srcs"></button></div>
 </div>
+<section id="srcs" class="panel" role="dialog" aria-label="Sources">
+  <h2>Sources<small>Where every part of this map comes from</small></h2>
+  <ul>
+    <li><span class="k">Live buses</span><b>Transjakarta live feed</b><span class="n"><em class="un">Unofficial</em>Live</span><a href="https://transjakarta.co.id/" target="_blank" rel="noopener">transjakarta.co.id</a></li>
+    <li><span class="k">Routes, stops, schedule</span><b>Transjakarta GTFS</b><span class="n"><em class="of">Official</em>Copy of 27 Jul 2026</span><a href="https://gtfs.transjakarta.co.id/" target="_blank" rel="noopener">gtfs.transjakarta.co.id</a></li>
+    <li><span class="k">Official route maps</span><b>Transjakarta</b><span class="n"><em class="of">Official</em>Copy of 25 Nov 2026</span><a href="https://transjakarta.co.id/rute" target="_blank" rel="noopener">transjakarta.co.id/rute</a></li>
+    <li><span class="k">Bus types</span><b>Wikipedia: Armada Transjakarta</b><span class="n"><em class="os">Open source</em>Copy of 3 Dec 2026</span><a href="https://id.wikipedia.org/wiki/Armada_Transjakarta" target="_blank" rel="noopener">id.wikipedia.org</a></li>
+    <li><span class="k">Traffic cameras, DKI</span><b>Pemprov DKI Jakarta</b><span class="n"><em class="of">Official</em>Live</span><a href="https://jakcctv.jakarta.go.id/publik" target="_blank" rel="noopener">jakcctv.jakarta.go.id</a></li>
+    <li><span class="k">Traffic cameras, others</span><b>cctvnusantara.com</b><span class="n"><em class="un">Unofficial</em>Live</span><a href="https://cctvnusantara.com/" target="_blank" rel="noopener">cctvnusantara.com</a></li>
+    <li><span class="k">Weather</span><b>BMKG</b><span class="n"><em class="of">Official</em>Live</span><a href="https://data.bmkg.go.id/" target="_blank" rel="noopener">data.bmkg.go.id</a></li>
+    <li><span class="k">Region codes</span><b>cahyadsn/wilayah</b><span class="n"><em class="os">Open source</em>Copy of 6 Dec 2026</span><a href="https://github.com/cahyadsn/wilayah" target="_blank" rel="noopener">github.com/cahyadsn/wilayah</a></li>
+    <li><span class="k">Map</span><b>OpenFreeMap · © OpenMapTiles · © OpenStreetMap contributors</b><span class="n"><em class="os">Open source</em>Live</span><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">openstreetmap.org/copyright</a></li>
+    <li><span class="k">Software</span><b>MapLibre GL JS · hls.js</b><span class="n"><em class="os">Open source</em>Version 5.24.0 · 1.7.4</span><a href="https://maplibre.org/" target="_blank" rel="noopener">maplibre.org</a></li>
+    <li><span class="k">Icons</span><b>Material Design Icons · Temaki</b><span class="n"><em class="os">Open source</em>Copy of 3 Dec 2026</span><a href="https://pictogrammers.com/library/mdi/" target="_blank" rel="noopener">pictogrammers.com</a></li>
+  </ul>
+</section>
 <div id="opts" class="panel" role="group" aria-label="Map options">
   <div class="seg" id="theme"><button type="button" data-v="light">Light</button><button type="button" data-v="dark">Dark</button></div>
   <label class="sw"><span>Live buses</span><input type="checkbox" id="showlive" checked><i></i></label>
   <label class="sw"><span>All stops</span><input type="checkbox" id="allstops"><i></i></label>
+  <label class="sw"><span>Cameras</span><input type="checkbox" id="showcams" checked><i></i></label>
+  <label class="sw"><span>Weather</span><input type="checkbox" id="showwx" checked><i></i></label>
 </div>
 
 <script>
