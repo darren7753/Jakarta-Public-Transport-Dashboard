@@ -31,7 +31,8 @@ function legsOf(t) {
   return k > 0 && k < n - 1 ? [{ t, a: 0, b: k }, { t, a: k, b: n - 1 }] : [{ t, a: 0, b: n - 1 }];
 }
 const base = s => s.replace(/^(Sbr\.|Term\.)\s*/i, "").replace(/\s+(\d+|[A-Z]|Arah .*)$/i, "").trim().toLowerCase();
-const bases = new Map(), baseOf = id => { let v = bases.get(id); if (v == null) bases.set(id, v = base(nameOf(id))); return v; };
+export const forgetNames = () => bases.clear();          // after the live feed renamed a stop
+const bases = new Map(), baseOf =id => { let v = bases.get(id); if (v == null) bases.set(id, v = base(nameOf(id))); return v; };
 const samePlace = (a, b) => a === b || baseOf(a) === baseOf(b) || dist(at(a), at(b)) < 220;
 
 function plan(r) {

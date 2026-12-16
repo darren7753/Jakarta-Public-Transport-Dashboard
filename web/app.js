@@ -6,7 +6,7 @@ import { ORIGIN, initRoads } from "./road.js";
 import { viewer } from "./viewer.js";
 import { stopKind, glyph, camGlyph } from "./icons.js";
 import { initCams, spotAt, camsAhead, secondsTo, far, soon, player, warm, lead } from "./cctv.js";
-import { initLine, showLine, updateLine, redrawLine, lineWidth, lineInfo, onLineClick, setFull, clock } from "./line.js";
+import { initLine, showLine, updateLine, redrawLine, lineWidth, lineInfo, onLineClick, setFull, clock, forgetNames } from "./line.js";
 import { initWeather, routeWarning, bolted, showChips, placeWx } from "./weather.js";
 
 const $ = id => document.getElementById(id);
@@ -103,7 +103,7 @@ function syncMap() {
   const { q, direct, viaStop } = listed();
   visible = new Set([...direct, ...viaStop.map(x => x[0])].map(r => r.id));
   allVisible = !q && !service;
-  const everyStop = $("allstops").checked, key = route ? "r:" + route : everyStop ? "all:" + (allVisible ? "*" : [...visible].join()) : "";
+  const everyStop = $("allstops").checked, key = route ? "r:" + route + namesVer : everyStop ? "all:" + (allVisible ? "*" : [...visible].join()) + namesVer : "";
   showLines({ visible, all: allVisible, selected: route, trip: bus && fleet.get(bus)?.b.trip,
     stops: { key, list: () => {
       const ids = new Set(), ends = new Set();
@@ -617,12 +617,31 @@ addEventListener("resize", () => layout(false));
 
 // ============================== live feed ==============================
 let since = 0;
+// Stop names from the live feed win over the timetable's (matched by stop id), so a renamed stop shows its new name
+// without waiting for a new GTFS file. The server sends only the names that differ.
+let namesVer = 0;
+const timetableName = new Map();
+function useLiveNames(names) {
+  let changed = false;
+  new Set([...Object.keys(names), ...timetableName.keys()]).forEach(id => {
+    if (!D.stops[id]) return;
+    const want = names[id] ?? timetableName.get(id);
+    if (want === D.stops[id][0]) return;
+    if (!timetableName.has(id)) timetableName.set(id, D.stops[id][0]);
+    D.stops[id][0] = want; changed = true;
+  });
+  if (!changed) return;
+  namesVer++; forgetNames();
+  D.routes.forEach(r => stopText.set(r.id, [...new Set(r.trips.flatMap(t => t.stops.map(s => D.stops[s]?.[0] || "")))]));
+  syncMap(); redrawLine();
+}
 async function poll() {
   try {
     const res = await fetch(`/api/live?since=${since}${bus ? "&bus=" + encodeURIComponent(bus) : ""}`, { cache: "no-store" });
     if (!res.ok) throw new Error(res.status);
     const j = await res.json();
     live = j; setServerTime(j.ts); setFull(j.full || null);
+    if (j.names) useLiveNames(j.names);
     j.buses.forEach(ingest);
     since = Math.max(0, j.ts - 3);                        // small overlap so nothing is missed
   } catch (e) { live = null; }

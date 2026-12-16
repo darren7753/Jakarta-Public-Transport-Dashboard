@@ -1,7 +1,8 @@
 """Serves web/ and a live bus feed.
 
 A background thread subscribes to the Transjakarta MQTT broker (read-only, wildcard) and keeps
-the latest message per bus in memory. The page polls /api/live.
+the latest message per bus in memory. The page polls /api/live, which also carries the stop names the buses report
+where they differ from the timetable (renamed stops), so the page can show the new names.
 Weather from BMKG's open data: /api/weather/warnings (active warnings around Jakarta, with their areas, fetched when
 asked) and /api/weather/forecasts (every kelurahan in web/weather.json at the next few time steps, fetched in the background).
 
@@ -33,8 +34,12 @@ PORT = int(ARGS[0]) if ARGS else 8765
 DEMO_WARNING = "--demo-warning" in sys.argv                            # add an example weather warning, to see how one looks
 buses = {}  # bus_body_no -> slim dict, the latest message per bus (in memory only; the page decides who is "live")
 full = {}   # bus_body_no -> every upcoming stop [stop_id, name, eta], sent only for the bus being looked at
+# Stop names: the timetable (GTFS, in web/data.json) lags behind renames, the live feed doesn't ("Grogol" became
+# "Grogol Grab" in Dec 2026). Every stop id the buses report with a different name goes to the page, which uses it.
+TIMETABLE_NAMES = {k: v[0] for k, v in json.loads((WEB / "data.json").read_text(encoding="utf-8"))["stops"].items()}
+renamed = {}  # stop_id -> live name, only where it differs from the timetable
 lock = threading.Lock()
-stats = {"connected": False, "msgs": 0, "last_msg": 0.0, "since": time.time()}
+stats ={"connected": False, "msgs": 0, "last_msg": 0.0, "since": time.time()}
 
 
 def on_connect(c, ud, flags, rc, props=None):
@@ -71,7 +76,17 @@ def on_message(c, ud, msg):
         "next": nxt.split("-", 1)[-1] if nxt else "", "dir": p.get("direction"),
         "gps": (p.get("timestamp") or 0) / 1000, "recv": now,
     }
+    names = {s[0]: s[1].strip() for s in allups if s[0] in TIMETABLE_NAMES and isinstance(s[1], str) and s[1].strip()}
+    for k in ("curr_stops", "prev_stops", "next_stops"):     # "H00082P-Jatinegara"
+        sid, _, n = (p.get(k) or "").partition("-")
+        if sid in TIMETABLE_NAMES and n.strip():
+            names[sid] = n.strip()
     with lock:
+        for sid, n in names.items():
+            if n != TIMETABLE_NAMES[sid]:
+                renamed[sid] = n
+            else:
+                renamed.pop(sid, None)                          # renamed back
         buses[bid] = slim
         full[bid] = allups
         stats["msgs"] += 1
@@ -349,7 +364,7 @@ class Handler(SimpleHTTPRequestHandler):
                 out = [b for b in buses.values() if b["recv"] > since]
                 body = {"ts": now, "connected": stats["connected"], "msgs": stats["msgs"],
                         "last_msg_age": round(now - stats["last_msg"], 1) if stats["last_msg"] else None,
-                        "total": len(buses), "buses": out}
+                        "total": len(buses), "buses": out, "names": dict(renamed)}
                 if want in buses:
                     body["full"] = {"id": want, "recv": buses[want]["recv"], "ups": full.get(want, [])}
             data = json.dumps(body, separators=(",", ":")).encode()
