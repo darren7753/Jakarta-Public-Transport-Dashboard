@@ -78,13 +78,37 @@ for t in trips:
         "freq": freq_by_trip.get(t["trip_id"], []),
     })
 
+# ---- route colours: as Transjakarta shows them on transjakarta.co.id/rute (build_route_colours.py), else the GTFS's ----
+# The GTFS has corridor 7 brown (pink everywhere else) and Mikrotrans dark blue (cyan on the site and at the stops).
+import re
+
+SITE = Path("route_colours.json")
+site_colour = {}
+if SITE.exists():
+    site_colour = {re.sub(r"[^A-Z0-9]", "", k.upper()): v["color"] for k, v in json.loads(SITE.read_text(encoding="utf-8"))["routes"].items()}
+
+
+def luminance(h):
+    c = [int(h[i:i + 2], 16) / 255 for i in (1, 3, 5)]
+    c = [v / 12.92 if v <= .03928 else ((v + .055) / 1.055) ** 2.4 for v in c]
+    return .2126 * c[0] + .7152 * c[1] + .0722 * c[2]
+
+
+def colours(r):
+    """(fill, text): the site's colour with white or near-black text (whichever reads better), else the GTFS's pair."""
+    fill = site_colour.get(re.sub(r"[^A-Z0-9]", "", r["route_id"].upper()))
+    if not fill:
+        return "#" + (r["route_color"] or "888888"), "#" + (r["route_text_color"] or "000000")
+    lum = luminance(fill)
+    return fill, "#FFFFFF" if 1.05 / (lum + .05) >= (lum + .05) / (luminance("#1D1D1F") + .05) else "#1D1D1F"
+
+
 out = {
     "services": services,
     "routes": [
         {
             "id": r["route_id"], "short": r["route_short_name"], "long": r["route_long_name"],
-            "type": r["route_desc"] or "Other", "color": "#" + (r["route_color"] or "888888"),
-            "text": "#" + (r["route_text_color"] or "000000"),
+            "type": r["route_desc"] or "Other", "color": colours(r)[0], "text": colours(r)[1],
             "trips": trips_by_route.get(r["route_id"], []),
         }
         for r in routes
@@ -102,7 +126,6 @@ print(f"routes={len(out['routes'])} trips={len(trips)} stops={len(out['stops'])}
       f"-> {OUT} ({OUT.stat().st_size/1e6:.2f} MB)")
 
 # ---- route map images: route_images/manifest.csv -> web/route_images.json  { route_id: [ {file, label}, ... ] } ----
-import re
 
 IMG_DIR = Path("route_images")
 if (IMG_DIR / "manifest.csv").exists():

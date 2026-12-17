@@ -1,0 +1,978 @@
+{
+ "source": "https://transjakarta.co.id/rute",
+ "fetched": "2026-12-17",
+ "routes": {
+  "1": {
+   "color": "#D02027",
+   "group": "BRT"
+  },
+  "2": {
+   "color": "#264697",
+   "group": "BRT"
+  },
+  "2A": {
+   "color": "#4FA8DE",
+   "group": "BRT"
+  },
+  "3": {
+   "color": "#FCC81B",
+   "group": "BRT"
+  },
+  "3F": {
+   "color": "#B39233",
+   "group": "BRT"
+  },
+  "3H": {
+   "color": "#98692C",
+   "group": "BRT"
+  },
+  "4": {
+   "color": "#562A62",
+   "group": "BRT"
+  },
+  "4D": {
+   "color": "#E58BBA",
+   "group": "BRT"
+  },
+  "5": {
+   "color": "#BC5827",
+   "group": "BRT"
+  },
+  "5C": {
+   "color": "#9CD2C6",
+   "group": "BRT"
+  },
+  "6": {
+   "color": "#2FA449",
+   "group": "BRT"
+  },
+  "6A": {
+   "color": "#76C18A",
+   "group": "BRT"
+  },
+  "6B": {
+   "color": "#99C175",
+   "group": "BRT"
+  },
+  "6V": {
+   "color": "#3A907C",
+   "group": "BRT"
+  },
+  "7": {
+   "color": "#E2275B",
+   "group": "BRT"
+  },
+  "7F": {
+   "color": "#FF326B",
+   "group": "BRT"
+  },
+  "8": {
+   "color": "#CC2990",
+   "group": "BRT"
+  },
+  "9": {
+   "color": "#3F9593",
+   "group": "BRT"
+  },
+  "9A": {
+   "color": "#8D9F3D",
+   "group": "BRT"
+  },
+  "9C": {
+   "color": "#3C9F68",
+   "group": "BRT"
+  },
+  "9N": {
+   "color": "#783D3F",
+   "group": "BRT"
+  },
+  "10": {
+   "color": "#8F1A1E",
+   "group": "BRT"
+  },
+  "10H": {
+   "color": "#9C050A",
+   "group": "BRT"
+  },
+  "11": {
+   "color": "#2F4FA2",
+   "group": "BRT"
+  },
+  "12": {
+   "color": "#62BD73",
+   "group": "BRT"
+  },
+  "13": {
+   "color": "#5C359D",
+   "group": "BRT"
+  },
+  "13B": {
+   "color": "#972489",
+   "group": "BRT"
+  },
+  "13E": {
+   "color": "#761C86",
+   "group": "BRT"
+  },
+  "14": {
+   "color": "#FF7F00",
+   "group": "BRT"
+  },
+  "L13E": {
+   "color": "#761C86",
+   "group": "BRT"
+  },
+  "1A": {
+   "color": "#93C3A4",
+   "group": "Angkutan Pengumpan"
+  },
+  "1B": {
+   "color": "#2AA8A4",
+   "group": "Angkutan Pengumpan"
+  },
+  "1C": {
+   "color": "#59A9C1",
+   "group": "Angkutan Pengumpan"
+  },
+  "1E": {
+   "color": "#C50003",
+   "group": "Angkutan Pengumpan"
+  },
+  "1F": {
+   "color": "#FF7465",
+   "group": "Angkutan Pengumpan"
+  },
+  "1H": {
+   "color": "#E15F80",
+   "group": "Angkutan Pengumpan"
+  },
+  "1M": {
+   "color": "#D6375F",
+   "group": "Angkutan Pengumpan"
+  },
+  "1P": {
+   "color": "#FF0040",
+   "group": "Angkutan Pengumpan"
+  },
+  "1Q": {
+   "color": "#FF9411",
+   "group": "Angkutan Pengumpan"
+  },
+  "1R": {
+   "color": "#FC8DA9",
+   "group": "Angkutan Pengumpan"
+  },
+  "1W": {
+   "color": "#C05042",
+   "group": "Angkutan Pengumpan"
+  },
+  "2B": {
+   "color": "#266E9A",
+   "group": "Angkutan Pengumpan"
+  },
+  "2P": {
+   "color": "#072091",
+   "group": "Angkutan Pengumpan"
+  },
+  "2Q": {
+   "color": "#1209CF",
+   "group": "Angkutan Pengumpan"
+  },
+  "3D": {
+   "color": "#73CCD5",
+   "group": "Angkutan Pengumpan"
+  },
+  "3E": {
+   "color": "#DBAA06",
+   "group": "Angkutan Pengumpan"
+  },
+  "4B": {
+   "color": "#CC60A4",
+   "group": "Angkutan Pengumpan"
+  },
+  "4C": {
+   "color": "#E7A7CA",
+   "group": "Angkutan Pengumpan"
+  },
+  "4F": {
+   "color": "#B900E2",
+   "group": "Angkutan Pengumpan"
+  },
+  "4K": {
+   "color": "#9626B5",
+   "group": "Angkutan Pengumpan"
+  },
+  "5B": {
+   "color": "#905B3A",
+   "group": "Angkutan Pengumpan"
+  },
+  "5F": {
+   "color": "#FF9E58",
+   "group": "Angkutan Pengumpan"
+  },
+  "5M": {
+   "color": "#FF5400",
+   "group": "Angkutan Pengumpan"
+  },
+  "5N": {
+   "color": "#FF4000",
+   "group": "Angkutan Pengumpan"
+  },
+  "6C": {
+   "color": "#647951",
+   "group": "Angkutan Pengumpan"
+  },
+  "6D": {
+   "color": "#80986E",
+   "group": "Angkutan Pengumpan"
+  },
+  "6H": {
+   "color": "#75358C",
+   "group": "Angkutan Pengumpan"
+  },
+  "6K": {
+   "color": "#4A8F4D",
+   "group": "Angkutan Pengumpan"
+  },
+  "6M": {
+   "color": "#7B3669",
+   "group": "Angkutan Pengumpan"
+  },
+  "6N": {
+   "color": "#3CB216",
+   "group": "Angkutan Pengumpan"
+  },
+  "6Q": {
+   "color": "#79FC58",
+   "group": "Angkutan Pengumpan"
+  },
+  "6T": {
+   "color": "#4C757D",
+   "group": "Angkutan Pengumpan"
+  },
+  "6U": {
+   "color": "#997837",
+   "group": "Angkutan Pengumpan"
+  },
+  "6W": {
+   "color": "#628E2D",
+   "group": "Angkutan Pengumpan"
+  },
+  "7A": {
+   "color": "#F498B9",
+   "group": "Angkutan Pengumpan"
+  },
+  "7B": {
+   "color": "#BB5527",
+   "group": "Angkutan Pengumpan"
+  },
+  "7C": {
+   "color": "#4F8C1B",
+   "group": "Angkutan Pengumpan"
+  },
+  "7D": {
+   "color": "#53BBB9",
+   "group": "Angkutan Pengumpan"
+  },
+  "7E": {
+   "color": "#ED4B78",
+   "group": "Angkutan Pengumpan"
+  },
+  "7P": {
+   "color": "#911D3C",
+   "group": "Angkutan Pengumpan"
+  },
+  "7Q": {
+   "color": "#C45438",
+   "group": "Angkutan Pengumpan"
+  },
+  "7R": {
+   "color": "#479157",
+   "group": "Angkutan Pengumpan"
+  },
+  "7T": {
+   "color": "#6F531D",
+   "group": "Angkutan Pengumpan"
+  },
+  "7U": {
+   "color": "#867221",
+   "group": "Angkutan Pengumpan"
+  },
+  "7V": {
+   "color": "#995A3B",
+   "group": "Angkutan Pengumpan"
+  },
+  "7W": {
+   "color": "#A5405A",
+   "group": "Angkutan Pengumpan"
+  },
+  "8C": {
+   "color": "#245B61",
+   "group": "Angkutan Pengumpan"
+  },
+  "8D": {
+   "color": "#378F94",
+   "group": "Angkutan Pengumpan"
+  },
+  "8E": {
+   "color": "#E3AACE",
+   "group": "Angkutan Pengumpan"
+  },
+  "8K": {
+   "color": "#FF3D2B",
+   "group": "Angkutan Pengumpan"
+  },
+  "8M": {
+   "color": "#FF61C5",
+   "group": "Angkutan Pengumpan"
+  },
+  "8N": {
+   "color": "#E64F7B",
+   "group": "Angkutan Pengumpan"
+  },
+  "9D": {
+   "color": "#4DB748",
+   "group": "Angkutan Pengumpan"
+  },
+  "9E": {
+   "color": "#5E9CA8",
+   "group": "Angkutan Pengumpan"
+  },
+  "9H": {
+   "color": "#84D0D4",
+   "group": "Angkutan Pengumpan"
+  },
+  "11D": {
+   "color": "#A7BAE0",
+   "group": "Angkutan Pengumpan"
+  },
+  "11Q": {
+   "color": "#10C0FF",
+   "group": "Angkutan Pengumpan"
+  },
+  "11W": {
+   "color": "#2D55A0",
+   "group": "Angkutan Pengumpan"
+  },
+  "12A": {
+   "color": "#1B6031",
+   "group": "Angkutan Pengumpan"
+  },
+  "12B": {
+   "color": "#598E64",
+   "group": "Angkutan Pengumpan"
+  },
+  "12P": {
+   "color": "#27282A",
+   "group": "Angkutan Pengumpan"
+  },
+  "14A": {
+   "color": "#BA5C1D",
+   "group": "Angkutan Pengumpan"
+  },
+  "14B": {
+   "color": "#D2671B",
+   "group": "Angkutan Pengumpan"
+  },
+  "51ST": {
+   "color": "#BC5827",
+   "group": "Angkutan Pengumpan"
+  },
+  "1K": {
+   "color": "#FF4271",
+   "group": "Royaltrans"
+  },
+  "1T": {
+   "color": "#BF5871",
+   "group": "Royaltrans"
+  },
+  "6P": {
+   "color": "#BFFFAF",
+   "group": "Royaltrans"
+  },
+  "B13": {
+   "color": "#FF873D",
+   "group": "Royaltrans"
+  },
+  "B14": {
+   "color": "#D14274",
+   "group": "Royaltrans"
+  },
+  "D31": {
+   "color": "#8BBD62",
+   "group": "Royaltrans"
+  },
+  "D32": {
+   "color": "#71BC32",
+   "group": "Royaltrans"
+  },
+  "S12": {
+   "color": "#46B5D4",
+   "group": "Royaltrans"
+  },
+  "S14": {
+   "color": "#6E69B2",
+   "group": "Royaltrans"
+  },
+  "S31": {
+   "color": "#D6BF60",
+   "group": "Royaltrans"
+  },
+  "9ST": {
+   "color": "#BC5827",
+   "group": "Khusus"
+  },
+  "BW1": {
+   "color": "#66FF00",
+   "group": "Wisata"
+  },
+  "BW2": {
+   "color": "#FF33CC",
+   "group": "Wisata"
+  },
+  "BW4": {
+   "color": "#F89833",
+   "group": "Wisata"
+  },
+  "JAK01": {
+   "color": "#00B0EC",
+   "group": "Mikrotrans"
+  },
+  "JAK02": {
+   "color": "#00B0EC",
+   "group": "Mikrotrans"
+  },
+  "JAK03": {
+   "color": "#00B0EC",
+   "group": "Mikrotrans"
+  },
+  "JAK04": {
+   "color": "#00B0EC",
+   "group": "Mikrotrans"
+  },
+  "JAK05": {
+   "color": "#00B0EC",
+   "group": "Mikrotrans"
+  },
+  "JAK06": {
+   "color": "#00B0EC",
+   "group": "Mikrotrans"
+  },
+  "JAK07": {
+   "color": "#00B0EC",
+   "group": "Mikrotrans"
+  },
+  "JAK08": {
+   "color": "#00B0EC",
+   "group": "Mikrotrans"
+  },
+  "JAK09": {
+   "color": "#00B0EC",
+   "group": "Mikrotrans"
+  },
+  "JAK10": {
+   "color": "#00B0EC",
+   "group": "Mikrotrans"
+  },
+  "JAK100": {
+   "color": "#00B0EC",
+   "group": "Mikrotrans"
+  },
+  "JAK102": {
+   "color": "#00B0EC",
+   "group": "Mikrotrans"
+  },
+  "JAK105": {
+   "color": "#00B0EC",
+   "group": "Mikrotrans"
+  },
+  "JAK106": {
+   "color": "#00B0EC",
+   "group": "Mikrotrans"
+  },
+  "JAK107": {
+   "color": "#00B0EC",
+   "group": "Mikrotrans"
+  },
+  "JAK108": {
+   "color": "#00B0EC",
+   "group": "Mikrotrans"
+  },
+  "JAK10A": {
+   "color": "#00B0EC",
+   "group": "Mikrotrans"
+  },
+  "JAK10B": {
+   "color": "#00B0EC",
+   "group": "Mikrotrans"
+  },
+  "JAK11": {
+   "color": "#00B0EC",
+   "group": "Mikrotrans"
+  },
+  "JAK110A": {
+   "color": "#00B0EC",
+   "group": "Mikrotrans"
+  },
+  "JAK110B": {
+   "color": "#00B0EC",
+   "group": "Mikrotrans"
+  },
+  "JAK112": {
+   "color": "#00B0EC",
+   "group": "Mikrotrans"
+  },
+  "JAK113": {
+   "color": "#00B0EC",
+   "group": "Mikrotrans"
+  },
+  "JAK115": {
+   "color": "#00B0EC",
+   "group": "Mikrotrans"
+  },
+  "JAK117": {
+   "color": "#00B0EC",
+   "group": "Mikrotrans"
+  },
+  "JAK118": {
+   "color": "#00B0EC",
+   "group": "Mikrotrans"
+  },
+  "JAK12": {
+   "color": "#00B0EC",
+   "group": "Mikrotrans"
+  },
+  "JAK120": {
+   "color": "#00B0EC",
+   "group": "Mikrotrans"
+  },
+  "JAK13": {
+   "color": "#00B0EC",
+   "group": "Mikrotrans"
+  },
+  "JAK14": {
+   "color": "#00B0EC",
+   "group": "Mikrotrans"
+  },
+  "JAK15": {
+   "color": "#00B0EC",
+   "group": "Mikrotrans"
+  },
+  "JAK16": {
+   "color": "#00B0EC",
+   "group": "Mikrotrans"
+  },
+  "JAK17": {
+   "color": "#00B0EC",
+   "group": "Mikrotrans"
+  },
+  "JAK18": {
+   "color": "#00B0EC",
+   "group": "Mikrotrans"
+  },
+  "JAK19": {
+   "color": "#00B0EC",
+   "group": "Mikrotrans"
+  },
+  "JAK20": {
+   "color": "#00B0EC",
+   "group": "Mikrotrans"
+  },
+  "JAK21": {
+   "color": "#00B0EC",
+   "group": "Mikrotrans"
+  },
+  "JAK22": {
+   "color": "#00B0EC",
+   "group": "Mikrotrans"
+  },
+  "JAK23": {
+   "color": "#00B0EC",
+   "group": "Mikrotrans"
+  },
+  "JAK24": {
+   "color": "#00B0EC",
+   "group": "Mikrotrans"
+  },
+  "JAK25": {
+   "color": "#00B0EC",
+   "group": "Mikrotrans"
+  },
+  "JAK26": {
+   "color": "#00B0EC",
+   "group": "Mikrotrans"
+  },
+  "JAK27": {
+   "color": "#00B0EC",
+   "group": "Mikrotrans"
+  },
+  "JAK28": {
+   "color": "#00B0EC",
+   "group": "Mikrotrans"
+  },
+  "JAK29": {
+   "color": "#00B0EC",
+   "group": "Mikrotrans"
+  },
+  "JAK30": {
+   "color": "#00B0EC",
+   "group": "Mikrotrans"
+  },
+  "JAK31": {
+   "color": "#00B0EC",
+   "group": "Mikrotrans"
+  },
+  "JAK32": {
+   "color": "#00B0EC",
+   "group": "Mikrotrans"
+  },
+  "JAK33": {
+   "color": "#00B0EC",
+   "group": "Mikrotrans"
+  },
+  "JAK34": {
+   "color": "#00B0EC",
+   "group": "Mikrotrans"
+  },
+  "JAK35": {
+   "color": "#00B0EC",
+   "group": "Mikrotrans"
+  },
+  "JAK36": {
+   "color": "#00B0EC",
+   "group": "Mikrotrans"
+  },
+  "JAK37": {
+   "color": "#00B0EC",
+   "group": "Mikrotrans"
+  },
+  "JAK38": {
+   "color": "#00B0EC",
+   "group": "Mikrotrans"
+  },
+  "JAK39": {
+   "color": "#00B0EC",
+   "group": "Mikrotrans"
+  },
+  "JAK40": {
+   "color": "#00B0EC",
+   "group": "Mikrotrans"
+  },
+  "JAK41": {
+   "color": "#00B0EC",
+   "group": "Mikrotrans"
+  },
+  "JAK42": {
+   "color": "#00B0EC",
+   "group": "Mikrotrans"
+  },
+  "JAK43B": {
+   "color": "#00B0EC",
+   "group": "Mikrotrans"
+  },
+  "JAK43C": {
+   "color": "#00B0EC",
+   "group": "Mikrotrans"
+  },
+  "JAK44": {
+   "color": "#00B0EC",
+   "group": "Mikrotrans"
+  },
+  "JAK45": {
+   "color": "#00B0EC",
+   "group": "Mikrotrans"
+  },
+  "JAK46": {
+   "color": "#00B0EC",
+   "group": "Mikrotrans"
+  },
+  "JAK47": {
+   "color": "#00B0EC",
+   "group": "Mikrotrans"
+  },
+  "JAK48A": {
+   "color": "#00B0EC",
+   "group": "Mikrotrans"
+  },
+  "JAK49": {
+   "color": "#00B0EC",
+   "group": "Mikrotrans"
+  },
+  "JAK50": {
+   "color": "#00B0EC",
+   "group": "Mikrotrans"
+  },
+  "JAK51": {
+   "color": "#00B0EC",
+   "group": "Mikrotrans"
+  },
+  "JAK52": {
+   "color": "#00B0EC",
+   "group": "Mikrotrans"
+  },
+  "JAK53": {
+   "color": "#00B0EC",
+   "group": "Mikrotrans"
+  },
+  "JAK54": {
+   "color": "#00B0EC",
+   "group": "Mikrotrans"
+  },
+  "JAK56": {
+   "color": "#00B0EC",
+   "group": "Mikrotrans"
+  },
+  "JAK58": {
+   "color": "#00B0EC",
+   "group": "Mikrotrans"
+  },
+  "JAK59": {
+   "color": "#00B0EC",
+   "group": "Mikrotrans"
+  },
+  "JAK60": {
+   "color": "#00B0EC",
+   "group": "Mikrotrans"
+  },
+  "JAK61": {
+   "color": "#00B0EC",
+   "group": "Mikrotrans"
+  },
+  "JAK64": {
+   "color": "#00B0EC",
+   "group": "Mikrotrans"
+  },
+  "JAK71": {
+   "color": "#00B0EC",
+   "group": "Mikrotrans"
+  },
+  "JAK72": {
+   "color": "#00B0EC",
+   "group": "Mikrotrans"
+  },
+  "JAK73": {
+   "color": "#00B0EC",
+   "group": "Mikrotrans"
+  },
+  "JAK74": {
+   "color": "#00B0EC",
+   "group": "Mikrotrans"
+  },
+  "JAK75": {
+   "color": "#00B0EC",
+   "group": "Mikrotrans"
+  },
+  "JAK76": {
+   "color": "#00B0EC",
+   "group": "Mikrotrans"
+  },
+  "JAK77": {
+   "color": "#00B0EC",
+   "group": "Mikrotrans"
+  },
+  "JAK78A": {
+   "color": "#00B0EC",
+   "group": "Mikrotrans"
+  },
+  "JAK78B": {
+   "color": "#00B0EC",
+   "group": "Mikrotrans"
+  },
+  "JAK79": {
+   "color": "#00B0EC",
+   "group": "Mikrotrans"
+  },
+  "JAK80": {
+   "color": "#00B0EC",
+   "group": "Mikrotrans"
+  },
+  "JAK84": {
+   "color": "#00B0EC",
+   "group": "Mikrotrans"
+  },
+  "JAK85": {
+   "color": "#00B0EC",
+   "group": "Mikrotrans"
+  },
+  "JAK86": {
+   "color": "#00B0EC",
+   "group": "Mikrotrans"
+  },
+  "JAK87": {
+   "color": "#00B0EC",
+   "group": "Mikrotrans"
+  },
+  "JAK88": {
+   "color": "#00B0EC",
+   "group": "Mikrotrans"
+  },
+  "JAK89": {
+   "color": "#00B0EC",
+   "group": "Mikrotrans"
+  },
+  "JAK90": {
+   "color": "#00B0EC",
+   "group": "Mikrotrans"
+  },
+  "JAK93": {
+   "color": "#00B0EC",
+   "group": "Mikrotrans"
+  },
+  "JAK95": {
+   "color": "#00B0EC",
+   "group": "Mikrotrans"
+  },
+  "JAK98": {
+   "color": "#00B0EC",
+   "group": "Mikrotrans"
+  },
+  "JAK99": {
+   "color": "#00B0EC",
+   "group": "Mikrotrans"
+  },
+  "2F": {
+   "color": "#B2A5A3",
+   "group": "Rumah Susun"
+  },
+  "2H": {
+   "color": "#B2A5A3",
+   "group": "Rumah Susun"
+  },
+  "3A": {
+   "color": "#B2A5A3",
+   "group": "Rumah Susun"
+  },
+  "3B": {
+   "color": "#B2A5A3",
+   "group": "Rumah Susun"
+  },
+  "3C": {
+   "color": "#B2A5A3",
+   "group": "Rumah Susun"
+  },
+  "4E": {
+   "color": "#B2A5A3",
+   "group": "Rumah Susun"
+  },
+  "10B": {
+   "color": "#B2A5A3",
+   "group": "Rumah Susun"
+  },
+  "11B": {
+   "color": "#B2A5A3",
+   "group": "Rumah Susun"
+  },
+  "11C": {
+   "color": "#B2A5A3",
+   "group": "Rumah Susun"
+  },
+  "11M": {
+   "color": "#B2A5A3",
+   "group": "Rumah Susun"
+  },
+  "11P": {
+   "color": "#B2A5A3",
+   "group": "Rumah Susun"
+  },
+  "11R": {
+   "color": "#B2A5A3",
+   "group": "Rumah Susun"
+  },
+  "12C": {
+   "color": "#B2A5A3",
+   "group": "Rumah Susun"
+  },
+  "12F": {
+   "color": "#B2A5A3",
+   "group": "Rumah Susun"
+  },
+  "B11": {
+   "color": "#D07C28",
+   "group": "Transjabodetabek"
+  },
+  "B21": {
+   "color": "#3BB59C",
+   "group": "Transjabodetabek"
+  },
+  "B25": {
+   "color": "#A9C498",
+   "group": "Transjabodetabek"
+  },
+  "B41": {
+   "color": "#A9C498",
+   "group": "Transjabodetabek"
+  },
+  "B51": {
+   "color": "#A9C498",
+   "group": "Transjabodetabek"
+  },
+  "D11": {
+   "color": "#669043",
+   "group": "Transjabodetabek"
+  },
+  "D21": {
+   "color": "#8AAE6B",
+   "group": "Transjabodetabek"
+  },
+  "D41": {
+   "color": "#A9C498",
+   "group": "Transjabodetabek"
+  },
+  "P11": {
+   "color": "#A9C498",
+   "group": "Transjabodetabek"
+  },
+  "S11": {
+   "color": "#10A9D4",
+   "group": "Transjabodetabek"
+  },
+  "S21": {
+   "color": "#D7B42A",
+   "group": "Transjabodetabek"
+  },
+  "S22": {
+   "color": "#DB8B29",
+   "group": "Transjabodetabek"
+  },
+  "S61": {
+   "color": "#A9C498",
+   "group": "Transjabodetabek"
+  },
+  "SH1": {
+   "color": "#ECB911",
+   "group": "Transjabodetabek"
+  },
+  "SH2": {
+   "color": "#C8C660",
+   "group": "Transjabodetabek"
+  },
+  "T11": {
+   "color": "#8F4B98",
+   "group": "Transjabodetabek"
+  },
+  "T12": {
+   "color": "#C3378D",
+   "group": "Transjabodetabek"
+  },
+  "T31": {
+   "color": "#A9C498",
+   "group": "Transjabodetabek"
+  },
+  "JAK.36": {
+   "color": "#00B0EC",
+   "group": "Layanan AMARI"
+  },
+  "JAK.47": {
+   "color": "#00B0EC",
+   "group": "Layanan AMARI"
+  },
+  "JAK.52": {
+   "color": "#00B0EC",
+   "group": "Layanan AMARI"
+  },
+  "JAK.75": {
+   "color": "#00B0EC",
+   "group": "Layanan AMARI"
+  }
+ }
+}
