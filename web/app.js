@@ -5,7 +5,7 @@ import { MODELS, VEHICLE, vehicleOf } from "./vehicles.js";
 import { ORIGIN, initRoads } from "./road.js";
 import { viewer } from "./viewer.js";
 import { stopKind, glyph, camGlyph } from "./icons.js";
-import { initCams, spotAt, camsAhead, secondsTo, far, soon, player, warm, lead } from "./cctv.js";
+import { initCams, spotAt, camsAhead, secondsTo, far, soon, player, warm, stillOf } from "./cctv.js";
 import { initLine, showLine, updateLine, redrawLine, lineWidth, lineInfo, onLineClick, setFull, clock, forgetNames } from "./line.js";
 import { initWeather, routeWarning, bolted, showChips, placeWx } from "./weather.js";
 
@@ -115,6 +115,7 @@ function syncMap() {
   syncCams(); styleAll();
 }
 const syncCams = () => showCams({ on: camsOn, route, sel: camSel });
+
 const selCam = sp => { if (camSel !== sp) { camSel = sp; syncCams(); } };
 let hoverBus = null;
 function styleAll() {
@@ -167,7 +168,8 @@ function shell(backLabel, head, body) {
 }
 const put = (el, html) => { if (el && el._h !== html) { el._h = html; el.innerHTML = html; } };    // touch the page only when something changed
 const feedNote = () => !polled ? "" : !live ? "The live feed is offline. Start it with: uv run live_server.py"
-  : live.last_msg_age == null || live.last_msg_age > 30 ? "Waiting for buses to report in. Reconnecting…" : "";
+  : live.last_msg_age == null || live.last_msg_age > 30 ? "Waiting for buses to report in. Reconnecting…"
+  : live.filling ? "Still finding buses across the city. The first pass takes about a minute." : "";
 
 const routeRow = (r, sub) => `<button class="row" type="button" data-route="${esc(r.id)}">${badge(r)}<span class="main"><span class="name">${esc(dash(r.long))}</span>${sub ? `<small>Stops at ${esc(sub)}</small>` : ""}</span><span class="num" data-n="${esc(r.id)}"></span></button>`;
 
@@ -181,7 +183,7 @@ function listView() {
     put(box, !q && !s
       ? `<div class="group">${types.map(t => `<button class="row" type="button" data-service="${esc(t.name)}"><span class="tile" style="background:${t.color};color:${t.text}">${ICON.bus}</span>
           <span class="main"><b>${esc(t.name)}</b><small>${plural(t.routes.length, "route")}</small></span><span class="num" data-t="${esc(t.name)}"></span><span class="chev">${ICON.chev}</span></button>`).join("")}</div>
-          <p class="note">You can also click any line or bus on the map.<br>A bus is live while it keeps sending its position. Buses quiet for over ${QUIET} (parked, end of shift) are hidden.</p>`
+          <p class="note">You can also click any line or bus on the map.<br>A bus is live while it keeps sending its position. Buses quiet for over ${QUIET} (parked, end of shift) are hidden.<br>Positions refresh every few seconds for the bus you open and, zoomed in, the buses on screen; elsewhere about every 2 minutes. Speeds are worked out from how far each bus moved, as the feed has none.</p>`
       : (direct.length ? (q ? `<h2>Routes <span>${direct.length}</span></h2>` : "") + `<div class="group">${(q ? direct : [...direct].sort(byShort)).map(r => routeRow(r)).join("")}</div>` : "") +
         (viaStop.length ? `<h2>By stop <span>${viaStop.length}</span></h2><div class="group">${viaStop.map(([r, st]) => routeRow(r, st)).join("")}</div>` : "") +
         (!direct.length && !viaStop.length ? `<div class="group empty">No route or stop matches “${esc(q)}”.</div>` : ""));
@@ -254,7 +256,7 @@ function busView(id) {
       esc(u[1]) + (u[2] == null ? ", here now" : u[2] < 1 ? ", now" : ` · ${clock(b.recv, u[2])} · ${u[2]} min`);
     const trip = r && r.trips.find(t => t.id === b.trip);
     const plan = trip && trip.freq.length ? trip.freq.map(x => `Every ${hm(x[2])}, ${esc(x[0])}–${esc(x[1])}`).join("<br>") + "<br>" + esc(daysLabel(D.services[trip.svc] || trip.svc)) : "";
-    put(v.$(".info"), [["Next stop", on && nextStop], ["Last heard", ago(age) + " ago" + (on ? `<small>hidden after ${LIVE_AGE / 60} min without a report</small>` : "")], ["Route", r ? esc(dash(r.long)) : "Not in the schedule"], ["Service", esc(b.type)], ["Vehicle", VEHICLE[vehicleOf(b.id, b.type)]], ["Direction", esc(b.dir ? b.dir[0].toUpperCase() + b.dir.slice(1) : "")], ["Scheduled", plan], ["Passengers", esc(b.pax)],
+    put(v.$(".info"), [["Next stop", on && nextStop], ["Last heard", ago(age) + " ago" + (on ? `<small>checked every 3 s while open</small><small>hidden after ${LIVE_AGE / 60} min without a report</small>` : "")], ["Speed", on && speedText(e, true)], ["Route", r ? esc(dash(r.long)) : "Not in the schedule"], ["Service", esc(b.type)], ["Vehicle", VEHICLE[vehicleOf(b.id, b.type)]], ["Direction", esc(b.dir ? b.dir[0].toUpperCase() + b.dir.slice(1) : "")], ["Scheduled", plan], ["Passengers", esc(b.pax)],
       ["Facing", facing(fleet.get(b.id))], ["Position", `${b.lat.toFixed(5)}, ${b.lon.toFixed(5)}`], ["Trip", esc(b.trip)]].filter(x => x[1]).map(([a, c]) => `<div class="kv"><span>${a}</span><span>${c}</span></div>`).join(""));
     const f = v.$('[data-act="follow"]'); f.textContent = follow ? "Following" : "Follow"; f.classList.toggle("on", !follow); f.setAttribute("aria-pressed", follow);
     imageButton(v.$('[data-act="image"]'));
@@ -264,23 +266,46 @@ function busView(id) {
 
 // ============================== traffic cameras in the panel ==============================
 // The card: the video, its name and a line under it, the views of the spot (some junctions have 2 to 7) and, for a bus, a pin.
+// Tap to play (owner, 2026-12-17: as light as possible). A camera first shows one still picture (where its source has one) and
+// a play button; nothing streams until it is tapped. After that the card keeps playing as it moves on to the next cameras, until
+// stop is pressed or the bus (or camera) is left: `watch` lives on the card, and the card lives as long as its panel.
+// PLAY is optically centred: the triangle's middle of mass, not its box, sits on the circle's centre
+const PLAY = svg('<path d="M6.100 2.500v15l13-7.500z" fill="currentColor" stroke="none"/>', 36), STOP = svg('<rect x="5.500" y="5.500" width="9" height="9" rx="1.500" fill="currentColor" stroke="none"/>', 14);
 function camCard(pin) {
   const el = document.createElement("div"); el.className = "camcard";
-  el.innerHTML = `<div class="vid"><video class="on" muted playsinline disablepictureinpicture></video><video muted playsinline disablepictureinpicture></video><span class="live"></span><div class="vfoot"><b></b><small></small></div><p class="msg" hidden></p></div>
+  el.innerHTML = `<div class="vid"><video class="on" muted playsinline disablepictureinpicture></video><video muted playsinline disablepictureinpicture></video><img class="still" alt="" hidden><span class="live"></span>
+    <button class="playbtn" type="button" data-act="camplay"><span>${PLAY}</span>Watch live</button><button class="stopbtn" type="button" data-act="camstop" aria-label="Stop the video" title="Stop the video">${STOP}</button>
+    <div class="vfoot"><b></b><small></small></div><p class="msg" hidden></p></div>
     <div class="under"><div class="seg views"></div>${pin ? `<button class="round pin" type="button" data-act="pin" aria-pressed="false" title="Keep this camera">${ICON.pin}</button>` : ""}</div>`;
-  const q = s => el.querySelector(s), [v1, v2] = el.querySelectorAll("video");
-  const c = { el, spot: null, view: 0,
+  const q = s => el.querySelector(s), [v1, v2] = el.querySelectorAll("video"), img = q(".still");
+  const c = { el, spot: null, view: 0, watch: false, pic: null,
     show(sp, view, name, sub) {
       c.spot = sp; c.view = view;
       put(q(".views"), sp.v.length > 1 ? sp.v.map((_, k) => `<button type="button" data-view="${k}" class="${k === view ? "on" : ""}" aria-pressed="${k === view}">View ${k + 1}</button>`).join("") : "");
       q(".views").hidden = sp.v.length < 2;
       put(q(".vfoot b"), esc(name)); put(q(".vfoot small"), esc(sub));
-      player.bind(v1, v2); if (!document.hidden && !hide1) player.play(sp.v[view]);
+      const id = sp.v[view];
+      if (c.watch) { player.bind(v1, v2); if (!document.hidden && !hide1) player.play(id); }
+      else {
+        if (player.cam) player.stop();
+        if (c.pic?.id !== id) {                          // this camera's picture: one download, not a stream
+          c.pic = { id, at: 0 }; img.hidden = true; img.removeAttribute("src");
+          stillOf(id).then(s => { if (c.pic?.id !== id || !s) return; img.onload = () => { if (c.pic?.id === id) { c.pic.at = s.at; img.hidden = false; c.paint(); } }; img.src = s.url; });
+        }
+      }
       c.paint();
     },
     paint() {
+      el.classList.toggle("watching", c.watch);
+      if (!c.watch) {
+        const age = c.pic?.at ? Math.round((Date.now() - c.pic.at) / 1000) : null;
+        put(q(".live"), age == null ? "" : `Picture <em>· ${age < 5 ? "just now" : age < 90 ? age + " s ago" : Math.round(age / 60) + " min ago"}</em>`);
+        q(".live").className = "live pic"; q(".live").hidden = age == null; q(".vid").classList.remove("frozen"); q(".msg").hidden = true;
+        return;
+      }
+      img.hidden = true; q(".live").hidden = false;
       const st = player.cam === c.spot?.v[c.view] ? player.state : "loading", lag = player.lag();
-      put(q(".live"), st === "playing" ? `LIVE <em>· ${lag == null ? "a few seconds" : Math.max(5, Math.round(lag / 5) * 5) + " s"} behind</em>` : st === "error" ? "OFFLINE" : st === "switching" ? "Loading next camera" : "Loading");
+      put(q(".live"), st === "playing" ? `LIVE <em>· ${lag == null || lag < 4 ? "a few seconds" : Math.round(lag / 5) * 5 + " s"} behind</em>` : st === "error" ? "OFFLINE" : st === "switching" ? "Loading next camera" : "Loading");
       q(".live").className = "live " + st; q(".vid").classList.toggle("frozen", st === "switching");
       q(".msg").hidden = st !== "error"; q(".msg").textContent = "This camera isn't sending video right now.";
     },
@@ -320,10 +345,6 @@ function ride(v, e, on) {
     else if (cur.d > -15) sub = "Bus is passing now";
     else if (now - R.passedAt < hold) { const left = (R.passedAt + lag * 1000 - now) / 1000; sub = left > 3 ? `Bus should appear in ~${Math.ceil(left / 5) * 5} s` : "Bus should be on screen now"; }
     else sub = `Bus passed here, ${far(-cur.d)} back`;
-    if (!R.pinned && cur.d <= -15) {                     // the switch is coming: load the next camera out of sight, just as early as its source needs
-      const nx = list.find(p => p.d > -15 && !samePass(p, cur)), id = nx?.spot.v[0];
-      if (nx && nx.d <= GAP && R.passedAt + hold - now < lead(id) * 1000 && !document.hidden && !hide1) player.prepare(id);
-    }
     v.cam.show(cur.spot, Math.min(R.view, cur.spot.v.length - 1), cur.spot.n, sub);
     const pin = v.$(".pin"); pin.classList.toggle("on", R.pinned); pin.setAttribute("aria-pressed", R.pinned); pin.title = R.pinned ? "Follow the bus again" : "Keep this camera";
     selCam(cur.spot);
@@ -337,7 +358,7 @@ function camView(sp) {
   const back = bus || (route ? "Route " + routeById.get(route).short : service || (query.home ? "Search results" : "All services"));
   const rs = sp.r.map(id => routeById.get(id)).filter(Boolean).sort(byShort);
   const v = shell(back, `<h1></h1>`, `<div class="ride"></div><h2>Routes past this camera <span>${rs.length}</span></h2><div class="group">${rs.map(r => routeRow(r)).join("")}</div>
-    <p class="note">Video from ${esc(sp.src || "the city's cameras")}, through cctvnusantara.com. It runs about half a minute behind real time.</p>`);
+    <p class="note">Video from ${esc(sp.src || "the city's cameras")}. Tap the picture to watch it live.</p>`);
   v.cam = camCard(false); v.$(".ride").append(v.cam.el); v.view = 0;
   v.leave = () => { player.stop(); selCam(null); };
   v.update = () => {
@@ -355,7 +376,9 @@ $("side").addEventListener("click", e => {
   if (d.view && current.cam) { const k = +d.view; current.ride ? current.ride.view = k : current.view = k; current.update(); return; }
   if (d.spot && current.ride) { const R = current.ride, p = camsAhead(fleet.get(bus))?.find(x => x.spot.i === +d.spot && Math.abs(x.s - +d.s) < 1); if (p) { R.cur = p; R.pinned = true; R.view = 0; R.passedAt = 0; current.update(); } return; }
   if (d.act === "pin" && current.ride) { current.ride.pinned = !current.ride.pinned; current.update(); return; }
-  if (d.act === "camwatch" && current.ride) { current.ride.pinned = true; current.update(); return; }
+  if (d.act === "camwatch" && current.ride) { current.ride.pinned = true; if (current.cam) current.cam.watch = true; current.update(); return; }
+  if (d.act === "camplay" && current.cam) { current.cam.watch = true; current.update(); return; }
+  if (d.act === "camstop" && current.cam) { current.cam.watch = false; current.cam.pic = null; player.stop(); current.update(); return; }
   if (d.service) openService(d.service);
   else if (d.route) openRoute(d.route, true);
   else if (d.bus) openBus(d.bus);
@@ -514,7 +537,17 @@ function usualModel(r) {
 const band = (r, txt) => `<div class="band"${r ? ` style="background:${r.color};color:${inkOn(r)}"` : ""}>${txt}</div>`;
 const routeBand = (r, id) => band(r, r ? `<b class="code">${esc(r.short)}</b><span>${esc(dash(r.long))}</span>` : `<b class="code">${esc(id || "?")}</b>`);
 const tipBody = (model, txt) => `<div class="body">${model ? `<i class="veh" style="background-image:url(buses/${model}.webp)"></i>` : ""}<span>${txt}</span></div>`;
-const busTip = e => { const b = e.b, r = routeById.get(b.route); return routeBand(r, b.route) + tipBody(MODELS[e.kind], `<b>${esc(b.id)}</b> to ${esc(b.head || "–")}${b.next ? `<small>Next: ${esc(b.next)}${b.eta != null ? `, ${b.eta} min` : ""}</small>` : ""}<small>${VEHICLE[MODELS[e.kind]]}</small>`); };
+// How fast a bus is going: buses.js measures it from how far it moved between its last two reports (the feed has no speed).
+// Buses on screen report every ~10 s; elsewhere the server only sweeps every ~2 min, so those are an average over that time.
+// "" when unknown or out of date. long: with how it was measured (the Details list); short: one line (the hover card).
+function speedText(e, long) {
+  const s = e.speed; if (!s || e.b.recv - s.at > 60 || !isLive(e.b)) return "";
+  const k = Math.round(s.kmh), avg = s.dt > 45, over = avg ? `${Math.round(s.dt / 60)} min` : `${Math.round(s.dt)} s`;
+  if (k < 2) return e.b.cur ? "At a stop" : "Not moving";
+  return long ? `${avg ? "~" : ""}${k} km/h<small>${avg ? "average over the last " : "from how far it moved in the last "}${over}</small>`
+              : `<b>${avg ? "~" : ""}${k} km/h</b>${avg ? `, ${over} average` : ""}`;
+}
+const busTip = e => { const b = e.b, r = routeById.get(b.route), sp = speedText(e, false); return routeBand(r, b.route) + tipBody(MODELS[e.kind], `<b>${esc(b.id)}</b> to ${esc(b.head || "–")}${b.next ? `<small>Next: ${esc(b.next)}${b.eta != null ? `, ${b.eta} min` : ""}</small>` : ""}${sp ? `<small>${sp}</small>` : ""}<small>${VEHICLE[MODELS[e.kind]]}</small>`); };
 const lineTip = r => routeBand(r) + tipBody(usualModel(r), `<b>${!live ? "No live data" : liveByRoute.get(r.id) ? plural(liveByRoute.get(r.id), "bus", "buses") + " live" : "No bus live right now"}</b><small>${esc(r.type)}</small>`);
 const TIP_ROUTES = 6;      // badges shown on a stop before "+n"
 const stopTip = s => { const rs = routesAt.get(s.id) || [];
@@ -637,7 +670,9 @@ function useLiveNames(names) {
 }
 async function poll() {
   try {
-    const res = await fetch(`/api/live?since=${since}${bus ? "&bus=" + encodeURIComponent(bus) : ""}`, { cache: "no-store" });
+    // where we are looking, so the server refreshes this area often (km: from the centre to a corner of the screen)
+    const c = map.getCenter(), view = `${c.lat.toFixed(4)},${c.lng.toFixed(4)},${(c.distanceTo(map.getBounds().getNorthEast()) / 1000).toFixed(1)}`;
+    const res = await fetch(`/api/live?since=${since}&view=${view}${bus ? "&bus=" + encodeURIComponent(bus) : ""}`, { cache: "no-store" });
     if (!res.ok) throw new Error(res.status);
     const j = await res.json();
     live = j; setServerTime(j.ts); setFull(j.full || null);
@@ -667,7 +702,10 @@ Promise.all([fetch("data.json").then(r => r.json()), fetch("route_images.json").
   routesAt.forEach(rs => rs.sort(byShort));
   const g = new Map();
   D.routes.filter(r => r.trips.length).forEach(r => g.has(r.type) ? g.get(r.type).push(r) : g.set(r.type, [r]));
-  types = [...g].map(([name, routes]) => ({ name, routes, color: routes[0].color, text: routes[0].text })).sort((a, b) => b.routes.length - a.routes.length);
+  // A service's tile takes the colour most of its routes share (a tie goes to the colour met first in the file)
+  const usual = routes => { const n = new Map(); routes.forEach(r => n.set(r.color.toUpperCase(), (n.get(r.color.toUpperCase()) || 0) + 1));
+    const top = [...n].reduce((a, b) => b[1] > a[1] ? b : a)[0]; return routes.find(r => r.color.toUpperCase() === top); };
+  types = [...g].map(([name, routes]) => { const u = usual(routes); return { name, routes, color: u.color, text: u.text }; }).sort((a, b) => b.routes.length - a.routes.length);
   buildLines(D);
   network = join([...boundsOf.values()]);
   const w = network[2] - network[0], h = network[3] - network[1];

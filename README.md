@@ -2,11 +2,11 @@
 
 # Jakarta Public Transport Dashboard
 
-**Every Transjakarta bus on one live map: about 3,000 buses at rush hour, moving on the real roads, in 2D and 3D.**
+**Every Transjakarta bus on one live map: about 3,800 buses at rush hour, moving on the real roads, in 2D and 3D.**
 
 ![Status](https://img.shields.io/badge/status-in%20development-orange)
 ![Python](https://img.shields.io/badge/Python-3.14-3776AB?logo=python&logoColor=white)
-![MQTT](https://img.shields.io/badge/stream-MQTT-660066?logo=mqtt&logoColor=white)
+![REST](https://img.shields.io/badge/stream-REST%20polling-2e9d4f)
 ![MapLibre](https://img.shields.io/badge/map-MapLibre%20GL-396CB2?logo=maplibre&logoColor=white)
 ![WebGL](https://img.shields.io/badge/render-WebGL%202-990000?logo=webgl&logoColor=white)
 ![No build step](https://img.shields.io/badge/front%20end-no%20build%20step-555)
@@ -39,11 +39,11 @@ So I built a dashboard that puts all of that on one map. The long-term goal is t
     <td><b>Live route diagram.</b> Open a route and the right panel redraws the official route poster with every bus on it, the stop it just left, the next stop and arrival times such as "17:42 · 3 min".</td>
   </tr>
   <tr>
-    <td><img src="docs/media/bus.jpg" alt="One bus selected, with its live camera card and arrival times"></td>
+    <td><img src="docs/media/bus.jpg" alt="Bus TJ-715 followed in 3D, its live camera card showing it drive past Karet Tengsin, with its speed and arrival times"></td>
     <td><img src="docs/media/3d.jpg" alt="3D view at Bundaran HI with real building heights and 3D buses"></td>
   </tr>
   <tr>
-    <td><b>One bus.</b> Its arrival time at every stop ahead, its vehicle type, and a live traffic camera on the road it is about to drive, which moves on to the next camera after the bus passes.</td>
+    <td><b>One bus.</b> Its arrival time at every stop ahead, its speed, its vehicle type, and a live traffic camera on the road it is about to drive, which moves on to the next camera after the bus passes.</td>
     <td><b>3D view.</b> Real building heights and every bus as a 3D model in its real livery and length: articulated, maxi, single, Minitrans, Royaltrans, double-decker and Mikrotrans vans.</td>
   </tr>
   <tr>
@@ -66,19 +66,19 @@ The panel works in four levels: all services → one service → one route → o
 
 ### Follow a bus
 
-**Follow** keeps the camera on one bus. In **Turn with bus** mode the map turns so the bus always heads up, like navigation in Google Maps. **Fixed map** keeps north up.
+**Follow** keeps the camera on one bus. In **Turn with bus** mode the map turns so the bus always heads up, like navigation in Google Maps. **Fixed map** keeps north up. Below, route 1P bus TJ-715 drives past the Karet Tengsin camera, and its card shows it on the road a few seconds later.
 
 <div align="center">
-<img src="docs/media/follow.gif" alt="Following a route 1 bus with the map turning with it" width="760">
+<img src="docs/media/follow.gif" alt="Following route 1P bus TJ-715 in 3D while its camera card shows it driving past the camera" width="760">
 </div>
 
 ### Live traffic cameras
 
-<img align="right" src="docs/media/camera.jpg" alt="Camera panel for Jl. MH Thamrin, 5 seconds behind live" width="340">
+<img align="right" src="docs/media/camera.jpg" alt="Camera card for Karet Tengsin 006 as bus TJ-715 drives past, a few seconds behind live" width="340">
 
 About 740 traffic cameras at 401 spots sit right on the roads the routes use. A camera only counts for a route when it stands on that route's own street, checked against OpenStreetMap, not just near it.
 
-The cameras that the Jakarta government (Pemprov DKI) publishes openly play straight from the city's own server, about **5 seconds behind real time**. Video only downloads while the card is on screen.
+Most cameras come from Bali Tower via Molecool. With a Molecool account (a one-time QR sign-in, `molecool_login.py`), they play straight from Molecool's low-latency MPEG-TS, about **1–3 seconds behind real time** — the server fetches each camera's short-lived token and passes the stream through on localhost. The cameras the Jakarta government (Pemprov DKI) publishes openly play straight from the city's own server, about **5 seconds behind**. Without a Molecool login, the Bali Tower cameras fall back to a public relay (~10–20 s). To keep it light, a camera first shows one still picture with a play button; video streams only after you tap it, then keeps playing as the card moves to the next cameras until you press stop. Only one stream ever runs, and only while the card is on screen.
 
 <br clear="right">
 
@@ -92,13 +92,14 @@ Each bus model is built in three.js, painted in its livery and "photographed" fr
 
 ## The pipeline
 
-There are two kinds of data. **Streaming:** bus positions arrive every few seconds over MQTT. **Batch:** the schedule, cameras and weather places are built into static files by Python scripts. A small Python server joins the two, and the browser does the rest.
+There are two kinds of data. **Streaming:** bus positions, polled from the TiJe app's API in small circles. **Batch:** the schedule, cameras and weather places are built into static files by Python scripts. A small Python server joins the two, and the browser does the rest.
 
 ```mermaid
 flowchart LR
     subgraph sources["Sources"]
-        MQ["Transjakarta live feed<br/>MQTT over WebSocket<br/>~3,000 buses, every 2-5 s"]
+        MQ["TiJe app API (REST)<br/>~3,800 buses,<br/>polled in 2 km circles"]
         GT["Transjakarta GTFS<br/>routes, stops, trips, shapes"]
+        RC["transjakarta.co.id/rute<br/>route colours"]
         CC["Camera lists<br/>cctvnusantara + Pemprov DKI"]
         OSM["OpenStreetMap<br/>street names (Overpass)"]
         BM["BMKG open data<br/>forecasts + warnings"]
@@ -106,6 +107,7 @@ flowchart LR
     end
 
     subgraph batch["Batch build, Python"]
+        B0["build_route_colours.py"]
         B1["build_web_data.py"]
         B2["build_cctv.py"]
         B3["build_weather.py"]
@@ -118,7 +120,7 @@ flowchart LR
     end
 
     subgraph server["live_server.py"]
-        SUB["MQTT subscriber thread<br/>latest message per bus,<br/>in memory"]
+        SUB["REST poller threads<br/>selected bus every 3 s,<br/>screen area every 5-10 s,<br/>whole city every ~2 min"]
         FW["Forecast worker thread<br/>BMKG, rate-limited"]
         API["HTTP API<br/>/api/live<br/>/api/weather/*"]
     end
@@ -129,6 +131,7 @@ flowchart LR
 
     MQ --> SUB --> API
     BM --> FW --> API
+    RC --> B0 --> B1
     GT --> B1 --> F1
     CC --> B2
     OSM --> B2 --> F2
@@ -150,21 +153,22 @@ flowchart LR
     class SUB,FW,API,APP live
 ```
 
-### Streaming: from MQTT message to a moving bus
+### Streaming: from the TiJe API to a moving bus
 
-The live feed is an MQTT broker. One wildcard subscription gets every bus in the network, one JSON message per bus every 2 to 5 seconds. Each message has the bus number, route, trip, position, the next stops and an ETA in minutes for each.
+The map used to subscribe to Transjakarta's MQTT broker. On 17 December 2026 that broker's address was removed from DNS, so the server now polls the API behind Transjakarta's TiJe app instead, with a guest login like a fresh app install. `GET /buses?latitude=&longitude=&radius=` returns every bus in a circle with its position, route, trip, next stops and an ETA in minutes for each. Each bus carries its whole list of upcoming stops, so the whole city in one go is ~29 MB and slow. The server asks small circles instead: the bus you have open every 3 s (the API has a new position for a bus about every 3 s), the area on screen every 5–10 s when zoomed in, and the rest of the network in a sweep of 2 km circles, three at a time, every ~2 minutes. The first sweep after opening takes about a minute, and the page says so meanwhile. It asks nothing while no page is open. The MQTT subscriber still runs in case the broker comes back.
 
 ```mermaid
 sequenceDiagram
-    participant TJ as MQTT broker
+    participant TJ as TiJe API
     participant S as live_server.py
     participant B as Browser
     participant G as GPU
 
-    S->>TJ: connect, subscribe to every bus (wildcard)
-    loop every 2-5 s per bus
+    S->>TJ: guest login (random device id)
+    loop the open bus every 3 s, the screen every 5-10 s, the rest of the city every ~2 min
+        S->>TJ: GET /buses in a 2 km circle
         TJ-->>S: JSON: bus, route, trip, lat/lon, next stops + ETAs
-        S->>S: keep only the latest message per bus (in memory)
+        S->>S: keep only the latest report per bus (in memory)
     end
     loop every 1 s (every 10 s while the tab is hidden)
         B->>S: GET /api/live?since=last poll
@@ -175,24 +179,26 @@ sequenceDiagram
         B->>G: upload the next 0.3 s of movement for every bus
     end
     loop every frame (60 fps)
-        G->>G: shaders blend positions and draw ~3,000 buses
+        G->>G: shaders blend positions and draw ~3,800 buses
     end
 ```
 
 A few things I learned while building it:
 
-- **Incremental polling.** `/api/live?since=<time>` returns only the buses that reported since the last poll, so each answer stays small even with 3,000 buses.
+- **Incremental polling.** `/api/live?since=<time>` returns only the buses that reported since the last poll, so each answer stays small even with 3,800 buses.
 - **The GPS heading can't be trusted.** 18% of buses reported a heading more than 20° off their road, some pointing backwards. So every bus is snapped onto its trip's GTFS shape, glides *along the road* between reports, and points from the road under its back to the road under its front. Drawn direction now matches real movement within 5° for 95% of samples.
 - **Messy shapes.** Some GTFS shapes fold back over themselves, and some buses drive their listed trip the other way round. Both are detected and handled.
 - **The GTFS lags behind renamed stops.** In December 2026 the buses already called Grogol "Grogol Grab", while the official GTFS still said "Grogol". The server compares the stop names in every bus message with the schedule's (matched by stop id), and `/api/live` carries the ones that differ, so the page shows the new name everywhere. New stops and route changes still need a new GTFS file.
-- **Live means live.** The feed has no "in service" flag, so a bus that has been quiet for over 2 minutes is hidden rather than shown at a stale position.
+- **Speed is measured, not reported.** The API has a `speed` field, but it is always 0. So each bus's speed is how far it moved along its road over its last ~10 seconds of reports (shorter spans are mostly GPS jitter); jumps over 80 km/h are GPS noise and dropped. It shows in the bus's Details and in the hover card. Buses off screen are only refreshed every ~2 minutes, so theirs is marked as an average ("~23 km/h, 2 min average").
+- **Live means live.** The feed has no "in service" flag, so a bus that has been quiet for over 4 minutes is hidden rather than shown at a stale position. (4, not 2, because buses off screen are only refreshed by the ~2 minute sweep.)
 - **Smooth at scale.** JavaScript computes all positions in about 1 ms, four times a second. The shaders only interpolate. That keeps a steady 60 fps on an M2 MacBook with ~3,900 buses, and buses stay on the lines while you zoom (checked to within 0.01 px of the map's own projection).
 
 ### Batch: schedule, cameras and weather places
 
 | Script | Input | What it does | Output |
 |---|---|---|---|
-| `build_web_data.py` | Transjakarta GTFS | Joins routes, trips, stops, shapes and frequencies; thins shapes to ~12 m spacing | `web/data.json` |
+| `build_route_colours.py` | transjakarta.co.id/rute | Reads the colour Transjakarta gives each route on its own route page. The GTFS colours are partly wrong (corridor 7 brown instead of pink, Mikrotrans dark blue instead of cyan) | `route_colours.json` |
+| `build_web_data.py` | Transjakarta GTFS, `route_colours.json` | Joins routes, trips, stops, shapes and frequencies; thins shapes to ~12 m spacing; colours each route as on Transjakarta's site (GTFS colour if it isn't there) | `web/data.json` |
 | `build_cctv.py` | Camera lists, OpenStreetMap | Keeps outdoor cameras within 30 m of a route **and** on the route's own street, groups views into spots, attaches the city's direct streams | `web/cctv.json` |
 | `build_weather.py` | Region codes, BMKG | Finds every kelurahan in a kecamatan near a stop, in Jakarta and the 8 cities around it, with BMKG's position for each | `web/weather.json` |
 
@@ -226,7 +232,7 @@ BMKG's forecast updates twice a day, so the worker only fetches a place again af
 
 | | |
 |---|---|
-| Live buses at rush hour | ~3,000 |
+| Live buses at rush hour | ~3,800 |
 | Routes · trips · stops | 241 · 694 · 7,875 |
 | Bus models | 9, chosen per hull number |
 | Traffic cameras on routes | ~740 at 401 spots |
@@ -246,11 +252,14 @@ uv sync
 uv run live_server.py          # then open http://127.0.0.1:8765/index.html
 ```
 
-Buses appear within a few seconds, and the weather forecast fills in over the first few minutes. `uv run live_server.py --demo-warning` adds two example thunderstorm warnings, so you can see how a warning looks on a clear day.
+Buses near where you look appear within seconds and the rest of the city fills in over about a minute; the weather forecast fills in over the first few minutes. `uv run live_server.py --demo-warning` adds two example thunderstorm warnings, so you can see how a warning looks on a clear day.
+
+Optional, for faster cameras: sign in to Molecool once (`uv run --with qrcode --with pillow molecool_login.py`, then scan the QR with the Molecool app). The Bali Tower cameras then play straight from Molecool, about 1–3 s behind live, instead of through a public relay. The session is saved locally and never committed.
 
 To rebuild the generated files:
 
 ```bash
+uv run build_route_colours.py  # refresh the route colours from transjakarta.co.id/rute
 uv run build_web_data.py       # after putting a fresh GTFS feed in gtfs_raw/extracted/
 uv run build_cctv.py           # refresh the camera list
 uv run build_weather.py        # refresh the weather places (rarely needed)
@@ -261,8 +270,10 @@ The official route-map pictures are not in this repository, so the **Original** 
 ## Project layout
 
 ```text
-live_server.py        MQTT subscriber, BMKG worker and HTTP API (Python standard library + paho-mqtt)
-build_web_data.py     GTFS → web/data.json
+live_server.py        TiJe API poller (MQTT as a backup), BMKG worker, Molecool camera tokens and HTTP API (Python standard library + paho-mqtt)
+molecool_login.py     one-time Molecool QR sign-in, so camera streams play direct (saves a local session)
+build_route_colours.py  transjakarta.co.id/rute → route_colours.json
+build_web_data.py     GTFS + route colours → web/data.json
 build_cctv.py         camera lists + OpenStreetMap → web/cctv.json
 build_weather.py      region codes + BMKG → web/weather.json
 bus_models/           three.js bus models and the script that bakes them into sprite sheets
@@ -274,11 +285,11 @@ web/
   buses.js            WebGL shaders that draw and move the buses
   road.js             snapping buses onto their trip's road
   line.js             the live route diagram
-  cctv.js             camera spots along the road, the video player
+  cctv.js             camera spots along the road, the video players (mpegts.js for Molecool, hls.js for the rest)
   weather.js          warnings, forecast chips, time bar
   vehicles.js         hull number → bus model
   buses/              baked bus pictures and meshes
-  vendor/             MapLibre GL JS and hls.js, served locally
+  vendor/             MapLibre GL JS, hls.js and mpegts.js, served locally
 ```
 
 ## Roadmap
@@ -289,7 +300,7 @@ web/
 - [x] Live traffic cameras along the route
 - [x] BMKG weather warnings and forecasts
 - [ ] **MRT Jakarta**, **LRT Jakarta**, **LRT Jabodebek** and **KRL Commuter Line** on the same map
-- [ ] Store the stream (raw MQTT JSON → Parquet / DuckDB or Postgres) instead of keeping it only in memory
+- [ ] Store the stream (raw bus reports → Parquet / DuckDB or Postgres) instead of keeping it only in memory
 - [ ] Model it with dbt: GTFS as dimensions, bus positions as a fact table
 - [ ] Metrics: buses per route over time, real headways vs the schedule, report gaps, ETA accuracy
 - [ ] Automate the GTFS download and rebuild
@@ -299,15 +310,17 @@ web/
 
 | Data | Source | Type |
 |---|---|---|
-| Live bus positions | Transjakarta live feed | Unofficial |
+| Live bus positions | Transjakarta TiJe app API (`live-feed.example`) | Unofficial |
 | Routes, stops, schedule | [Transjakarta GTFS](https://gtfs.transjakarta.co.id) | Official |
-| Bus types per hull number | [Wikipedia: Armada Transjakarta](https://id.wikipedia.org/wiki/Armada_Transjakarta) | Open |
+| Route colours | [Transjakarta route page](https://transjakarta.co.id/rute) | Official |
+| Bus types per hull number | [Wikipedia: Armada Transjakarta](https://id.wikipedia.org/wiki/Armada_Transjakarta), checked against [en.wikipedia](https://en.wikipedia.org/wiki/Transjakarta), [Wikimedia Commons](https://commons.wikimedia.org/wiki/Category:Transjakarta) photos and Damri's delivery counts | Open |
 | Traffic cameras, DKI | [Pemprov DKI Jakarta](https://jakcctv.jakarta.go.id/publik) | Official |
+| Traffic cameras, Bali Tower | [Molecool](https://molecool.id/live-cctv) (with an account) | Operator |
 | Traffic cameras, others | [cctvnusantara.com](https://cctvnusantara.com) | Unofficial |
 | Weather forecasts and warnings | [BMKG](https://data.bmkg.go.id) | Official |
 | Region codes | [cahyadsn/wilayah](https://github.com/cahyadsn/wilayah) (MIT) | Open |
 | Basemap | [OpenFreeMap](https://openfreemap.org), © [OpenMapTiles](https://openmaptiles.org), © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) | Open |
-| Map library, video player | [MapLibre GL JS](https://maplibre.org) (BSD), [hls.js](https://github.com/video-dev/hls.js) (Apache 2.0) | Open |
+| Map library, video players | [MapLibre GL JS](https://maplibre.org) (BSD), [hls.js](https://github.com/video-dev/hls.js) (Apache 2.0), [mpegts.js](https://github.com/xqq/mpegts.js) (MIT) | Open |
 | Icons | [Material Design Icons](https://pictogrammers.com/library/mdi/), [Temaki](https://github.com/rapideditor/temaki) | Open |
 
 The app shows the same list in its **Sources** card (the ⓘ button, bottom right).

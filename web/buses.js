@@ -6,7 +6,8 @@ import { map, dark, tilted, lens, through, mercX, mercY } from "./map.js";
 import { ORIGIN, onRoad, pointAt } from "./road.js";
 import { MODELS, vehicleOf, pxPerMetre } from "./vehicles.js";
 
-const LIVE_AGE = 120;            // a bus counts as "live" if we heard from it within this many seconds
+const LIVE_AGE = 240;            // a bus counts as "live" if we heard from it within this many seconds (buses off screen are
+                                 // refreshed by a ~2 min sweep of the city, so their last report can be that old)
 // id -> { b, kind (which model, a number), t0, dur, gap, rgb, look..., and one of two ways to move:
 //   on its road:  g (the road), s0m -> s1m (metres along it), way (1, or -1 if it is driving its trip's road the other way), off (a small leftover offset that fades away)
 //   off its road: g null, from -> to in a straight line, pointing at h1 }
@@ -56,17 +57,19 @@ function ingest(b) {
     moved = step > 15 && b.recv - e.b.recv < 60 ? Math.atan2(raw[0] - e.raw[0], e.raw[1] - raw[1]) : null, road = onRoad(b, sameTrip ? e.seen : null, moved);
   if (!e) {
     e = { b, kind: MODELS.indexOf(vehicleOf(b.id, b.type)), t0: now, dur: 1, gap: 3000, a0: 0, a1: 0, s0: .4, s1: .4, rgb: [.6, .6, .6] }; fleet.set(b.id, e);
-    rest(e, road, raw, said); return;
+    rest(e, road, raw, said, wayOf(null, road, null, said)); return;
   }
+  const way = wayOf(e, road, moved, said);
   const gap = (b.recv - e.b.recv) * 1000, still = raw[0] === e.raw[0] && raw[1] === e.raw[1];      // gap: time between this bus's last two reports
+  measure(e, b, road, raw);
   e.gap = e.gap * .6 + Math.min(gap, 20000) * .4; e.b = b;
   const cur = posAt(e, now), was = headingAt(e, now), along = e.g && alongAt(e, now), to = road ? pointAt(road.g, road.s) : raw, far = apart(cur, to);
   const turnFrom = () => { const h = headingAt(e, now); e.lag = 0; if (was !== NONE && h !== NONE) e.lag = turnBy(was, h); };
-  if (gap > 20000 || far > 150 + gap * .035) { rest(e, road, raw, said); return; }                 // long silence, or faster than 35 m/s: jump, don't streak across the map
+  if (gap > 20000 || far > 150 + gap * .035) { rest(e, road, raw, said, way); return; }                 // long silence, or faster than 35 m/s: jump, don't streak across the map
   if (still && far < 1 && !!road === !!e.g && (!road || road.g === e.g)) { e.raw = raw; return; }
   let back = false;
   if (road) {
-    if (moved != null) e.way = Math.cos(moved - road.dir) < -.5 ? -1 : 1;      // some buses drive against their listed trip, e.g. just after turning round
+    e.way = way;
     const onSame = e.g === road.g && Math.abs(road.s - along) < far * 2.5 + 60;      // much longer by road than straight across: it was on the other side, don't race around
     e.s0m = onSame ? along : Math.max(0, road.s - far * e.way);      // joining a road: start as far back as it has to travel
     back = (road.s - e.s0m) * e.way < 0;
@@ -81,8 +84,37 @@ function ingest(b) {
     const p = pointAt(e.g, e.s0m); e.off = [cur[0] - p[0], cur[1] - p[1]]; }
   e.raw = raw; e.lag = 0; turnFrom();
 }
-function rest(e, road, raw, said) {                      // put it there at once, no gliding
-  e.t0 = performance.now(); e.dur = 1; e.raw = raw; e.lag = 0; e.off = [0, 0]; e.h1 = said; e.seen = road?.s; e.way = 1;
+// Speed: the feed has none (the TiJe API's `speed` is always 0), so it is how far the bus moved over its last ~10 s of reports,
+// along its road when it stayed on one (straight across otherwise). The bus being looked at reports every ~3 s, and over 3 s the
+// GPS jitter is a big part of the distance, so we measure from the newest report at least SPEED_SPAN s old. Buses only seen by the
+// 2-minute sweep get the average since their last report (dt says which).
+const SPEED_SPAN = 10;
+function measure(e, b, road, raw) {
+  const now = b.recv, h = e.hist && e.b.trip === b.trip && now - e.b.recv <= 150 ? e.hist : (e.speed = null, []);
+  h.push({ t: now, g: road ? road.g : null, s: road ? road.s : 0, raw });
+  while (h.length > 2 && now - h[1].t >= SPEED_SPAN) h.shift();      // h[0]: the newest report at least SPEED_SPAN s back, if any
+  e.hist = h;
+  const a = h[0], dt = now - a.t;
+  if (h.length < 2 || dt < 3) return;
+  const d = road && a.g === road.g ? Math.abs(road.s - a.s) : apart(a.raw, raw);      // how far, either way along the road
+  const kmh = d / dt * 3.6;
+  if (kmh > 80) return;                                    // a jump in the GPS (city buses here don't go faster)
+  e.speed = { kmh, at: now, dt };
+}
+// Which way along its road the bus drives: 1 with its trip, -1 against it (some buses run their listed trip backwards, e.g. just
+// after turning round, and the TiJe API gives the same trip id both ways). From its movement since a recent report; after a long gap
+// (the 2-minute sweep) from which way it went along the road; else keep what we knew; for a bus new to this road, from its GPS
+// heading when that says so clearly (it is rough, and useless when the bus stands still, so it never overrides what we know).
+function wayOf(e, road, moved, said) {
+  if (!road) return e?.way || 1;
+  if (moved != null) return Math.cos(moved - road.dir) < -.5 ? -1 : 1;
+  if (e && e.g === road.g && e.seen != null && Math.abs(road.s - e.seen) > 80) return Math.sign(road.s - e.seen);
+  if (e && e.g === road.g && e.way) return e.way;
+  if (said !== NONE) { const c = Math.cos(said - road.dir); if (c < -.6) return -1; if (c > .6) return 1; }
+  return 1;
+}
+function rest(e, road, raw, said, way = 1) {             // put it there at once, no gliding
+  e.t0 = performance.now(); e.dur = 1; e.raw = raw; e.lag = 0; e.off = [0, 0]; e.h1 = said; e.seen = road?.s; e.way = way;
   e.g = road ? road.g : null; e.s0m = e.s1m = road ? road.s : 0; e.from = e.to = road ? pointAt(road.g, road.s) : raw;
 }
 
@@ -355,6 +387,7 @@ function drawBuses() {
   halo.classList.toggle("on", !!h);
   if (h) { const [x, y] = screenOf(h, v, now), k = Math.max(.8, lengthOf(h, v) * 1.3 / 76); halo.style.transform = `translate3d(${x}px,${y}px,0) scale(${k},${k * v.cp})`; }      // lies on the road
 }
+
 
 // While the map moves, buses are redrawn in the same frame as the map, so they can never slide off it. While it is still,
 // redraw only as often as a bus could visibly move: a few times a second zoomed out, every frame up close. Saves battery.
