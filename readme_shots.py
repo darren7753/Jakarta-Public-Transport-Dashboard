@@ -1,7 +1,7 @@
 """Takes the README pictures and animations, always at the same places, window size and picture size.
 
     uv run live_server.py 8799                                                                (first, in another window)
-    uv run --no-project --with playwright readme_shots.py glide                               (one or more names, or: all)
+    uv run --no-project --with playwright --with pillow readme_shots.py glide                 (one or more names, or: all)
     ... --out DIR   save somewhere else than docs/media, to look at first
 
 city, dark, route, 3d   pictures          glide   animation; only a stretch where no bus jumps
@@ -19,7 +19,8 @@ import tempfile
 import time
 from pathlib import Path
 
-from playwright.sync_api import sync_playwright
+from PIL import Image
+from playwright.sync_api import Error as PlaywrightError, sync_playwright
 
 # ============================== the places (change these only on purpose) ==============================
 URL = "http://127.0.0.1:8799/index.html"
@@ -38,7 +39,8 @@ ROUTE = "1"
 BERMIS = {"spot": "JPO Bermis", "view": 0, "routes": ["2"], "to": "Monumen|Monas", "at": [106.9035, -6.1830]}
 JATI = {"spot": "JPO Jati Padang 2", "view": 1, "routes": ["6", "6A", "6B", "6H"], "to": "Ragunan|Lebak Bulus", "at": [106.8290, -6.2830]}
 PASSES = {"follow": [BERMIS], "bus": [JATI], "camera": [JATI], "drill": [JATI, BERMIS]}
-GLIDE_S, GLIDE_LOOK_S, FPS = 8, 270, 8                      # seconds of animation, seconds recorded to find them in, frames a second
+GLIDE_S, GLIDE_LOOK_S, FPS = 16, 290, 8                     # seconds of animation, seconds recorded to find them in, frames a second
+FADE = 10                                                   # frames over which the glide's end dissolves into its start, so no bus snaps back when it loops
 JUMP_M, FAST = 8, 30                                        # a bus jumped if it moved more than 8 m beyond what 30 m/s covers between two frames
 # =======================================================================================================
 
@@ -54,14 +56,21 @@ if not todo or set(todo) - set(NAMES) - {"hero"}:
 TMP = Path(tempfile.mkdtemp(prefix="readme_shots_"))
 
 
-def make_gif(name, frames):
-    """frames: [[file, seconds]...]. One palette for all frames and only the changed part stored: true colours, small file."""
+def make_gif(name, frames, fade=0):
+    """frames: [[file, seconds]...]. fade: dissolve this many last frames into the first ones, for a loop without a snap. One palette for all frames and only the changed part stored: true colours, small file."""
     d = TMP / ("gif_" + name); d.mkdir()
-    t, k, n = frames[0][1], 0, 0
+    t, k, pick = frames[0][1], 0, []
     while t <= frames[-1][1]:
         while k + 1 < len(frames) and abs(frames[k + 1][1] - t) <= abs(frames[k][1] - t):
             k += 1
-        os.symlink(frames[k][0], d / f"{n:04d}.jpg"); n += 1; t += 1 / FPS
+        pick.append(frames[k][0]); t += 1 / FPS
+    n = len(pick) - fade                                                # it starts at frame `fade`; its last frames turn into the ones just before that
+    for i, f in enumerate(pick[fade:]):
+        if i < n - fade:
+            os.symlink(f, d / f"{i:04d}.jpg")
+        else:
+            j = i - (n - fade)
+            Image.blend(Image.open(f), Image.open(pick[j]), (j + 1) / (fade + 1)).save(d / f"{i:04d}.jpg", quality=95)
     vf = (f"scale={GIF[0]}:{GIF[1]}:flags=lanczos,split[a][b];[a]palettegen=max_colors=256:stats_mode=full[p];"
           "[b][p]paletteuse=dither=none:diff_mode=rectangle")
     subprocess.run(["ffmpeg", "-v", "error", "-y", "-framerate", str(FPS), "-i", str(d / "%04d.jpg"), "-vf", vf, "-loop", "0",
@@ -160,7 +169,7 @@ with sync_playwright() as p:
                 print("glide: no stretch without a jump; run it again", flush=True)
             else:
                 print(f"  picked {rec[best[1]][1]:.1f} to {rec[best[2]][1]:.1f} s: {best[3]} buses clearly moving, overlap score {-best[0][0]}", flush=True)
-                make_gif("glide", [r[:2] for r in rec[best[1]:best[2] + 1]])
+                make_gif("glide", [r[:2] for r in rec[best[1]:best[2] + 1]], FADE)
         page.click("#c-3d"); settle()
 
     def wait_bus(cams, secs=900):
@@ -185,37 +194,50 @@ with sync_playwright() as p:
             if page.inner_text("#c-3d") == "3D":
                 page.click("#c-3d")
 
+    def record(name, b):
+        """The frames of one bus driving up to its camera and past it: [{f, t, tag, d: metres to the camera}]."""
+        log, t0, at = [], time.time(), None
+
+        def rec(secs, tag):
+            nonlocal at
+            end = time.time() + secs
+            while time.time() < end:
+                if tag == "watch" and len(log) % 5 == 0:
+                    at = page.evaluate(DIST, b["spot"])
+                    if at is None or at < -20:
+                        break
+                log.append({"f": frame(name, len(log)), "t": round(time.time() - t0, 2), "tag": tag, "d": at})
+        if name == "drill":
+            page.click("#c-home"); page.wait_for_timeout(900); rec(1, "home")
+            page.evaluate("[...document.querySelectorAll('#side .row')].find(x=>/^\\s*BRT/.test(x.textContent)).click()"); rec(1.6, "service")
+            page.evaluate("r=>document.querySelector(`#side [data-route='${r}']`).click()", b["route"]); rec(2.2, "route")
+        page.evaluate("id=>tj.openBus(id)", b["id"])
+        if name == "drill":
+            rec(1.4, "bus")
+        video(b, name != "drill"); rec(90, "watch")
+        return log
+
     for name in ("follow", "bus", "camera", "drill"):                   # the frames around the bus are yours to pick: the script can't see the bus in the video
         if name not in todo:
             continue
-        b = wait_bus(PASSES[name])
-        if not b:
-            continue
-        log, t0 = [], time.time()
-
-        def rec_for(secs, tag):
-            end = time.time() + secs
-            while time.time() < end:
-                d = page.evaluate(DIST, b["spot"]) if tag == "watch" and len(log) % 5 == 0 else None
-                if tag == "watch" and len(log) % 5 == 0 and (d is None or d < -20):
-                    break
-                if d is not None:
-                    rec_for.d = d
-                log.append({"f": frame(name, len(log)), "t": round(time.time() - t0, 2), "tag": tag, "d": rec_for.d})
-        rec_for.d = None
-        if name == "drill":
-            page.click("#c-home"); page.wait_for_timeout(900); rec_for(1, "home")
-            page.evaluate("[...document.querySelectorAll('#side .row')].find(x=>/^\\s*BRT/.test(x.textContent)).click()"); rec_for(1.6, "service")
-            page.evaluate("r=>document.querySelector(`#side [data-route='${r}']`).click()", b["route"]); rec_for(2.2, "route")
-        page.evaluate("id=>tj.openBus(id)", b["id"])
-        if name == "drill":
-            rec_for(1.4, "bus")
-        video(b, name != "drill"); rec_for(75, "watch")
-        keep = OUT / f"{name}_frames"; shutil.rmtree(keep, ignore_errors=True); keep.mkdir()
-        for r in log:
-            shutil.move(r["f"], keep / Path(r["f"]).name); r["f"] = Path(r["f"]).name
-        (keep / "log.json").write_text(json.dumps({"bus": b, "frames": log}))
-        print(f"{name}: {len(log)} frames in {keep}", flush=True)
-        home(); page.evaluate("()=>{if(document.getElementById('c-3d').textContent==='2D')document.getElementById('c-3d').click()}"); settle()
+        for attempt in range(6):                                        # a bus can stop, turn off or go quiet before the camera: then take the next one
+            b = wait_bus(PASSES[name])
+            if not b:
+                break
+            try:
+                log = record(name, b)
+            except PlaywrightError as e:
+                print("  gave up on this bus:", str(e).splitlines()[0], flush=True); log = []
+            home(); page.evaluate("()=>{if(document.getElementById('c-3d').textContent==='2D')document.getElementById('c-3d').click()}"); settle()
+            if any(r["d"] is not None and r["d"] < 40 for r in log):
+                keep = OUT / f"{name}_frames"; shutil.rmtree(keep, ignore_errors=True); keep.mkdir()
+                for r in log:
+                    shutil.move(r["f"], keep / Path(r["f"]).name); r["f"] = Path(r["f"]).name
+                (keep / "log.json").write_text(json.dumps({"bus": b, "frames": log}))
+                print(f"{name}: {len(log)} frames in {keep}", flush=True)
+                break
+            print("  it didn't reach the camera in time; trying the next bus", flush=True)
+            for r in log:
+                os.unlink(r["f"])
     browser.close()
 shutil.rmtree(TMP, ignore_errors=True)
