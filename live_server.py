@@ -1,8 +1,9 @@
 """Serves web/ and a live bus feed.
 
 Bus positions come from the TiJe app's REST API (polled in small circles: often where the page is looking, slowly
-everywhere else, nothing while no page is open). The MQTT broker the map used before (mqtt.example) disappeared on
-2026-12-17; the MQTT subscriber still runs in case it returns. The latest report per bus is kept in memory only. The page
+everywhere else, nothing while no page is open). The MQTT broker the map used before disappeared on 2026-12-17; the MQTT
+subscriber still runs in case it returns. The addresses of both are not in the code: they are read from live_feed.json,
+a local file that is never committed. Without it everything else works, but no live buses show. The latest report per bus is kept in memory only. The page
 polls /api/live, which also carries the stop names the buses report where they differ from the timetable (renamed stops).
 Weather from BMKG's open data: /api/weather/warnings (active warnings around Jakarta, with their areas, fetched when
 asked) and /api/weather/forecasts (every kelurahan in web/weather.json at the next few time steps, fetched in the background).
@@ -109,13 +110,29 @@ def store(p, from_rest=False):
 
 
 # ============================== live feed, primary: the TiJe app's REST API ==============================
-# Transjakarta's MQTT broker (mqtt.example) vanished from DNS on 2026-12-17. The TiJe app's own API still serves live
-# positions: a guest login (a random device id, as a fresh app install would send), then GET /buses?latitude=&longitude=
-# returns every bus in that circle with its upcoming stops. The stops make it heavy (~29 MB for the whole city
+# Transjakarta's MQTT broker vanished from DNS on 2026-12-17. The TiJe app's own API still serves live positions: a guest
+# login, then one request returns every bus in a circle with its upcoming stops. The addresses come from live_feed.json. The stops make it heavy (~29 MB for the whole city
 # at once, slow), so we ask small circles: the bus being looked at and the area on screen often (see BUS_S below), and the
 # rest of the network in a slow sweep of TILE_KM circles (one pass ~SWEEP_S s). Nothing is asked while no page
 # is open (no /api/live request for IDLE_S s). The API's `speed` field is always 0, so the page works out speeds itself.
-TIJE = "https://live-feed.example"
+FEED_FILE = Path(__file__).parent / "live_feed.json"                    # addresses of the live feed; local only, gitignored
+
+
+def load_feed():
+    """The live feed's addresses: base, login, buses (with {lat}, {lon}, {km}), and optionally mqtt_host, mqtt_port, mqtt_path,
+    mqtt_topic. {} if the file is missing or incomplete (then there are no live buses)."""
+    try:
+        f = json.loads(FEED_FILE.read_text(encoding="utf-8"))
+        f["buses"].format(lat=0, lon=0, km=1)
+        return f if f["base"] and f["login"] else {}
+    except FileNotFoundError:
+        print("live feed: no live_feed.json, so no live buses (see the README)", flush=True)
+    except Exception as e:
+        print("live feed: live_feed.json can't be used, so no live buses:", repr(e), flush=True)
+    return {}
+
+
+FEED = load_feed()
 TIJE_UA = "tj-live-map/1.0 (personal, non-commercial)"
 SWEEP_S, IDLE_S = 120, 60
 # The API has a new position for a bus every ~3 s, already ~4 s old when we fetch it (measured 2026-12-17). The bus being
@@ -135,7 +152,7 @@ def tije_login():
     import uuid
     tije["did"] = tije["did"] or str(uuid.uuid4())
     body = json.dumps({"device_id": tije["did"]}).encode()
-    req = Request(f"{TIJE}/login", data=body, method="POST",
+    req = Request(FEED["base"] + FEED["login"], data=body, method="POST",
                   headers={"Content-Type": "application/json", "X-Device-ID": tije["did"], "User-Agent": TIJE_UA})
     j = json.load(urlopen(req, timeout=20))
     tije["token"], tije["until"] = j["token"], float(j.get("token_valid_until") or time.time() + 3600)
@@ -145,7 +162,7 @@ def tije_buses(lat, lon, km):
     with tije_lock:
         if not tije["token"] or time.time() > tije["until"] - 300:
             tije_login()
-    req = Request(f"{TIJE}/buses?latitude={lat:.5f}&longitude={lon:.5f}&radius={km}",
+    req = Request(FEED["base"] + FEED["buses"].format(lat=f"{lat:.5f}", lon=f"{lon:.5f}", km=km),
                   headers={"Authorization": "Bearer " + tije["token"], "X-Device-ID": tije["did"], "User-Agent": TIJE_UA})
     try:
         j = json.load(urlopen(req, timeout=60))
@@ -222,6 +239,8 @@ def focus_worker():
 
 
 def rest_worker():
+    if not FEED:
+        return
     tiles = sweep_tiles()
     print(f"live feed: TiJe REST, {len(tiles)} circles of {TILE_KM} km ({SWEEPERS} at a time), a pass every ~{SWEEP_S} s "
           "while a page is open; the selected bus every ~3 s, the area on screen every 5-10 s", flush=True)
@@ -236,7 +255,7 @@ def on_connect(c, ud, flags, rc, props=None):
     print("mqtt connect:", rc, flush=True)
     stats["mqtt"] = not rc.is_failure
     if not rc.is_failure:
-        c.subscribe("/topic/#", qos=0)
+        c.subscribe(FEED["mqtt_topic"], qos=0)
 
 
 def on_disconnect(c, ud, flags, rc, props=None):
@@ -253,13 +272,15 @@ def on_message(c, ud, msg):
 
 
 def start_mqtt():
+    if not all(FEED.get(k) for k in ("mqtt_host", "mqtt_port", "mqtt_path", "mqtt_topic")):
+        return
     cid = "mqttjs_" + "".join(random.choices(string.hexdigits.lower(), k=8))
     c = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id=cid, transport="websockets")
-    c.ws_set_options(path="/mqtt")
+    c.ws_set_options(path=FEED["mqtt_path"])
     c.tls_set()
     c.on_connect, c.on_disconnect, c.on_message = on_connect, on_disconnect, on_message
     c.reconnect_delay_set(min_delay=2, max_delay=30)
-    c.connect_async("mqtt.example", 8084, keepalive=30)
+    c.connect_async(FEED["mqtt_host"], FEED["mqtt_port"], keepalive=30)
     c.loop_start()
 
 

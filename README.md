@@ -39,7 +39,7 @@ So I built a dashboard that puts all of that on one map. The long-term goal is t
     <td><b>Live route diagram.</b> Open a route and the right panel redraws the official route poster with every bus on it, the stop it just left, the next stop and arrival times such as "17:42 · 3 min".</td>
   </tr>
   <tr>
-    <td><img src="docs/media/bus.jpg" alt="Bus TJ-715 followed in 3D, its live camera card showing it drive past Karet Tengsin, with its speed and arrival times"></td>
+    <td><img src="docs/media/bus.jpg" alt="Route 6H bus DMR-250313 followed in 3D, its live camera card showing it drive past JPO Jati Padang, with its arrival times"></td>
     <td><img src="docs/media/3d.jpg" alt="3D view at Bundaran HI with real building heights and 3D buses"></td>
   </tr>
   <tr>
@@ -48,11 +48,11 @@ So I built a dashboard that puts all of that on one map. The long-term goal is t
   </tr>
   <tr>
     <td><img src="docs/media/dark.jpg" alt="The same map in dark mode"></td>
-    <td><img src="docs/media/hero.jpg" alt="The network view with weather chips and a thunderstorm warning banner"></td>
+    <td><img src="docs/media/hero.jpg" alt="Central Jakarta with weather chips, two example thunderstorm warning areas and the warning banner"></td>
   </tr>
   <tr>
     <td><b>Light and dark.</b> A calm, Apple-style map so the routes stand out, in both themes.</td>
-    <td><b>Weather from BMKG.</b> Thunderstorm warnings drawn on the map by severity, the routes they cover, and forecast chips per city, kecamatan and kelurahan with a time bar (now, +3 h, +6 h, +9 h).</td>
+    <td><b>Weather from BMKG.</b> Thunderstorm warnings drawn on the map by severity, the routes they cover, and forecast chips per city, kecamatan and kelurahan with a time bar (now, +3 h, +6 h, +9 h). The two warnings pictured are the built-in examples.</td>
   </tr>
 </table>
 
@@ -61,26 +61,26 @@ So I built a dashboard that puts all of that on one map. The long-term goal is t
 The panel works in four levels: all services → one service → one route → one bus. Back, Esc or a click on empty map goes up one level.
 
 <div align="center">
-<img src="docs/media/drill.gif" alt="Clicking from the network view to route 1 and then to one bus" width="900">
+<img src="docs/media/drill.gif" alt="Clicking from the network view to a service, a route and one bus, whose live camera then shows it passing" width="900">
 </div>
 
 ### Follow a bus
 
-**Follow** keeps the camera on one bus. In **Turn with bus** mode the map turns so the bus always heads up, like navigation in Google Maps. **Fixed map** keeps north up. Below, route 1P bus TJ-715 drives past the Karet Tengsin camera, and its card shows it on the road a few seconds later.
+**Follow** keeps the camera on one bus. In **Turn with bus** mode the map turns so the bus always heads up, like navigation in Google Maps. **Fixed map** keeps north up. Below, route 2 bus DMR-727, an articulated one, passes the JPO Bermis camera: live on the card, and as its 3D model on the map.
 
 <div align="center">
-<img src="docs/media/follow.gif" alt="Following route 1P bus TJ-715 in 3D while its camera card shows it driving past the camera" width="760">
+<img src="docs/media/follow.gif" alt="Following route 2 articulated bus DMR-727 in 3D while its camera card shows it driving past" width="900">
 </div>
 
 ### Live traffic cameras
 
-<img align="right" src="docs/media/camera.jpg" alt="Camera card for Karet Tengsin 006 as bus TJ-715 drives past, a few seconds behind live" width="340">
+<div align="center">
+<img src="docs/media/camera.jpg" alt="The camera at JPO Jati Padang showing route 6 bus BMP-240368 in the bus lane, a few seconds behind live" width="900">
+</div>
 
 About 740 traffic cameras at 401 spots sit right on the roads the routes use. A camera only counts for a route when it stands on that route's own street, checked against OpenStreetMap, not just near it.
 
 Most cameras come from Bali Tower via Molecool. With a Molecool account (a one-time QR sign-in, `molecool_login.py`), they play straight from Molecool's low-latency MPEG-TS, about **1–3 seconds behind real time** — the server fetches each camera's short-lived token and passes the stream through on localhost. The cameras the Jakarta government (Pemprov DKI) publishes openly play straight from the city's own server, about **5 seconds behind**. Without a Molecool login, the Bali Tower cameras fall back to a public relay (~10–20 s). To keep it light, a camera first shows one still picture with a play button; video streams only after you tap it, then keeps playing as the card moves to the next cameras until you press stop. Only one stream ever runs, and only while the card is on screen.
-
-<br clear="right">
 
 ### Nine bus models, baked from 3D
 
@@ -155,7 +155,7 @@ flowchart LR
 
 ### Streaming: from the TiJe API to a moving bus
 
-The map used to subscribe to Transjakarta's MQTT broker. On 17 December 2026 that broker's address was removed from DNS, so the server now polls the API behind Transjakarta's TiJe app instead, with a guest login like a fresh app install. `GET /buses?latitude=&longitude=&radius=` returns every bus in a circle with its position, route, trip, next stops and an ETA in minutes for each. Each bus carries its whole list of upcoming stops, so the whole city in one go is ~29 MB and slow. The server asks small circles instead: the bus you have open every 3 s (the API has a new position for a bus about every 3 s), the area on screen every 5–10 s when zoomed in, and the rest of the network in a sweep of 2 km circles, three at a time, every ~2 minutes. The first sweep after opening takes about a minute, and the page says so meanwhile. It asks nothing while no page is open. The MQTT subscriber still runs in case the broker comes back.
+The map used to subscribe to Transjakarta's MQTT broker. On 17 December 2026 that broker's address was removed from DNS, so the server now polls the API behind Transjakarta's TiJe app instead. One request returns every bus in a circle with its position, route, trip, next stops and an ETA in minutes for each. Each bus carries its whole list of upcoming stops, so the whole city in one go is ~29 MB and slow. The server asks small circles instead: the bus you have open every 3 s (the API has a new position for a bus about every 3 s), the area on screen every 5–10 s when zoomed in, and the rest of the network in a sweep of 2 km circles, three at a time, every ~2 minutes. The first sweep after opening takes about a minute, and the page says so meanwhile. It asks nothing while no page is open. The MQTT subscriber still runs in case the broker comes back.
 
 ```mermaid
 sequenceDiagram
@@ -164,9 +164,9 @@ sequenceDiagram
     participant B as Browser
     participant G as GPU
 
-    S->>TJ: guest login (random device id)
+    S->>TJ: log in
     loop the open bus every 3 s, the screen every 5-10 s, the rest of the city every ~2 min
-        S->>TJ: GET /buses in a 2 km circle
+        S->>TJ: ask for the buses in a 2 km circle
         TJ-->>S: JSON: bus, route, trip, lat/lon, next stops + ETAs
         S->>S: keep only the latest report per bus (in memory)
     end
@@ -252,7 +252,9 @@ uv sync
 uv run live_server.py          # then open http://127.0.0.1:8765/index.html
 ```
 
-Buses near where you look appear within seconds and the rest of the city fills in over about a minute; the weather forecast fills in over the first few minutes. `uv run live_server.py --demo-warning` adds two example thunderstorm warnings, so you can see how a warning looks on a clear day.
+**Live buses need one local file.** The feed isn't published for public use, so its address isn't in this repository. The server reads it from `live_feed.json` in the project folder (gitignored), with the keys `base`, `login` and `buses` described in `load_feed()` in `live_server.py`. Without that file the map, routes, diagrams, cameras and weather still work, but no live buses show.
+
+With it, buses near where you look appear within seconds and the rest of the city fills in over about a minute; the weather forecast fills in over the first few minutes. `uv run live_server.py --demo-warning` adds two example thunderstorm warnings, so you can see how a warning looks on a clear day.
 
 Optional, for faster cameras: sign in to Molecool once (`uv run --with qrcode --with pillow molecool_login.py`, then scan the QR with the Molecool app). The Bali Tower cameras then play straight from Molecool, about 1–3 s behind live, instead of through a public relay. The session is saved locally and never committed.
 
@@ -310,7 +312,7 @@ web/
 
 | Data | Source | Type |
 |---|---|---|
-| Live bus positions | Transjakarta TiJe app API (`live-feed.example`) | Unofficial |
+| Live bus positions | Transjakarta TiJe app API | Unofficial |
 | Routes, stops, schedule | [Transjakarta GTFS](https://gtfs.transjakarta.co.id) | Official |
 | Route colours | [Transjakarta route page](https://transjakarta.co.id/rute) | Official |
 | Bus types per hull number | [Wikipedia: Armada Transjakarta](https://id.wikipedia.org/wiki/Armada_Transjakarta), checked against [en.wikipedia](https://en.wikipedia.org/wiki/Transjakarta), [Wikimedia Commons](https://commons.wikimedia.org/wiki/Category:Transjakarta) photos and Damri's delivery counts | Open |

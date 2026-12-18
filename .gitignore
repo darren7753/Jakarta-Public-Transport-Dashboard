@@ -43,3 +43,6 @@ route_images/
 bus_refs/*.jpg
 cctv_raw/
 weather_raw/
+
+# Addresses of the live bus feed (local settings, read by live_server.py)
+live_feed.json
