@@ -279,6 +279,7 @@ build_web_data.py     GTFS + route colours → web/data.json
 build_cctv.py         camera lists + OpenStreetMap → web/cctv.json
 build_weather.py      region codes + BMKG → web/weather.json
 bus_models/           three.js bus models and the script that bakes them into sprite sheets
+readme_shots.py       takes the pictures and animations in this README, always at the same places and size
 web/
   index.html          page structure
   styles.css          all styles, light and dark tokens
