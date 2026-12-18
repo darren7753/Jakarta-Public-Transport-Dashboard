@@ -49,23 +49,38 @@ function headingAt(e, now = performance.now(), half = 8) {
 const lngLatOf = e => { const p = posAt(e); return new maplibregl.MercatorCoordinate(p[0] + ORIGIN[0], p[1] + ORIGIN[1]).toLngLat(); };
 
 const METRE = 1 / (40075017 * Math.cos(6.2 * Math.PI / 180)), apart = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]) / METRE;
+// A standing bus's GPS wanders 15 m and more, which looks like driving backwards. So a bus only turns round (or changes to the other leg of
+// a road it drives out and back) once it is TURN metres from e.mark: the furthest it got the way it was going. Less (GUESS) while its
+// direction is only a first guess, not yet driven. A leg its next stop points to needs no proof.
+const TURN = 60, GUESS = 25, bearing = (a, b) => Math.atan2(b[0] - a[0], a[1] - b[1]), against = (a, b) => a !== NONE && b !== NONE && Math.cos(a - b) < -.3;
 function ingest(b) {
   const raw = [mercX(b.lon) - ORIGIN[0], mercY(b.lat) - ORIGIN[1]], now = performance.now(), said = b.brg ? b.brg * Math.PI / 180 : NONE;
   let e = fleet.get(b.id);
   if (e && b.recv <= e.b.recv) return;                   // duplicate from the overlap window
-  const sameTrip = e && e.g && e.b.trip === b.trip, step = e ? apart(e.raw, raw) : 0,
-    moved = step > 15 && b.recv - e.b.recv < 60 ? Math.atan2(raw[0] - e.raw[0], e.raw[1] - raw[1]) : null, road = onRoad(b, sameTrip ? e.seen : null, moved);
+  const sameTrip = e && e.g && e.b.trip === b.trip, step = e ? apart(e.raw, raw) : 0, soon = e && b.recv - e.b.recv < 60, sure = e && apart(e.mark, raw) >= (e.known ? TURN : GUESS),
+    moved = step > 15 && soon ? bearing(e.raw, raw) : null, at = sameTrip ? e.seen : null;
+  let road = onRoad(b, at, moved), way = wayOf(e, road, moved, said);
   if (!e) {
     e = { b, kind: MODELS.indexOf(vehicleOf(b.id, b.type)), t0: now, dur: 1, gap: 3000, a0: 0, a1: 0, s0: .4, s1: .4, rgb: [.6, .6, .6] }; fleet.set(b.id, e);
-    rest(e, road, raw, said, wayOf(null, road, null, said)); return;
+    rest(e, road, raw, said, way); mark(e, road, raw, true); return;
   }
-  const way = wayOf(e, road, moved, said);
+  if (sameTrip && soon && road) {
+    const other = (r, w) => w !== e.way || Math.abs(r.s - e.seen) > step + TURN;      // that would be turning round, or the other leg
+    if (!sure && moved != null && other(road, way)) {      // only wandering: stay
+      road = onRoad(b, at, null); way = e.way;
+      if (!road || other(road, way)) road = { g: e.g, s: e.seen };
+    } else if (sure && moved == null) {                  // turned round, but too slowly for `moved`
+      const m = bearing(e.mark, raw), r = onRoad(b, at, m), w = wayOf(e, r, m, said); if (r && other(r, w)) { road = r; way = w; }
+    }
+  }
   const gap = (b.recv - e.b.recv) * 1000, still = raw[0] === e.raw[0] && raw[1] === e.raw[1];      // gap: time between this bus's last two reports
   measure(e, b, road, raw);
   e.gap = e.gap * .6 + Math.min(gap, 20000) * .4; e.b = b;
   const cur = posAt(e, now), was = headingAt(e, now), along = e.g && alongAt(e, now), to = road ? pointAt(road.g, road.s) : raw, far = apart(cur, to);
+  const gone = bearing(e.mark, raw);                      // which way it went since the mark; the mark moves along with it, and stays put while it wanders back
+  if (road ? !sameTrip || way !== e.way || (road.s - e.markS) * way >= 0 || Math.abs(road.s - e.markS) > 500 : e.g || sure || !against(gone, was)) mark(e, road, raw, !soon);
   const turnFrom = () => { const h = headingAt(e, now); e.lag = 0; if (was !== NONE && h !== NONE) e.lag = turnBy(was, h); };
-  if (gap > 20000 || far > 150 + gap * .035) { rest(e, road, raw, said, way); return; }                 // long silence, or faster than 35 m/s: jump, don't streak across the map
+  if (gap > 20000 || far > 150 + gap * .035) { rest(e, road, raw, road || was === NONE ? said : !sure ? was : said === NONE || against(gone, said) ? gone : said, way); return; }                 // long silence, or faster than 35 m/s: jump, don't streak across the map
   if (still && far < 1 && !!road === !!e.g && (!road || road.g === e.g)) { e.raw = raw; return; }
   let back = false;
   if (road) {
@@ -75,14 +90,19 @@ function ingest(b) {
     back = (road.s - e.s0m) * e.way < 0;
     e.g = road.g; e.from = e.to = to;
   } else {
-    const ahead = e.g ? 0 : (e.to[0] - e.from[0]) * (to[0] - cur[0]) + (e.to[1] - e.from[1]) * (to[1] - cur[1]); back = ahead < 0;
+    back = !e.g && (e.to[0] - e.from[0]) * (to[0] - cur[0]) + (e.to[1] - e.from[1]) * (to[1] - cur[1]) < 0;
     e.g = null; e.from = cur; e.to = to;
-    e.h1 = far > 12 && !back ? Math.atan2(to[0] - cur[0], cur[1] - to[1]) : far > 12 || was === NONE ? said === NONE ? was : said : was;
+    const go = bearing(cur, to);
+    e.h1 = was === NONE ? far > 12 ? go : said : far <= 12 || against(go, was) && !sure ? was : against(go, was) ? gone : go;
   }
   e.hold = still || back; e.t0 = now; e.dur = still ? 1500 : Math.min(Math.max(e.gap * 1.1, 1500), 16000) * (back ? 2.5 : 1);  // it had drifted too far: ease back slowly
   if (road) { e.seen = road.s; e.s1m = back && Math.abs(e.s0m - road.s) < 35 ? e.s0m : road.s;      // a little too far ahead: wait there, don't reverse up the road
     const p = pointAt(e.g, e.s0m); e.off = [cur[0] - p[0], cur[1] - p[1]]; }
   e.raw = raw; e.lag = 0; turnFrom();
+}
+function mark(e, road, raw, anew) {                      // anew: first seen, or after a long silence: its direction is a guess until it has driven 40 m
+  e.mark = raw; e.markS = road ? road.s : 0;
+  if (anew) { e.known = false; e.start = raw; } else e.known ||= apart(e.start, raw) >= 40;
 }
 // Speed: the feed has none (the TiJe API's `speed` is always 0), so it is how far the bus moved over its last ~10 s of reports,
 // along its road when it stayed on one (straight across otherwise). The bus being looked at reports every ~3 s, and over 3 s the
